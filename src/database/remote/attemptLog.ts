@@ -1,55 +1,35 @@
-import {
-  collection,
-  getDocs,
-  addDoc,
-  deleteDoc,
-  updateDoc,
-  doc,
-  query,
-  where,
-  setDoc
-} from 'firebase/firestore'
-import { db } from './firebase'
+import { api } from './api'
+import { body, byId, withRemoteId } from './rows'
 import type { AttemptLog } from '../types'
 
+const ROUTE = 'attemptlogs'
+
 export async function getAttemptLogs(itemId: string): Promise<AttemptLog[]> {
-  const q = query(
-    collection(db, 'attempt_log'),
-    where('learning_item_id', '==', itemId)
-  )
-  const snapshot = await getDocs(q)
-  return snapshot.docs.map(doc => ({ ...doc.data(), remoteId: doc.id } as AttemptLog))
+  const logs = await api.get<AttemptLog[]>(`${ROUTE}?learningItemId=${encodeURIComponent(itemId)}`)
+  return logs.map(withRemoteId)
 }
 
 export async function getAllAttemptLogs(): Promise<AttemptLog[]> {
-  const snapshot = await getDocs(collection(db, 'attempt_log'))
-  return snapshot.docs.map(doc => ({ ...doc.data(), remoteId: doc.id } as AttemptLog))
+  return (await api.get<AttemptLog[]>(ROUTE)).map(withRemoteId)
 }
 
 export async function addAttemptLog(log: AttemptLog): Promise<string> {
-  const docRef = await addDoc(collection(db, 'attempt_log'), log)
-  return docRef.id
+  return api.post<string>(ROUTE, body(log))
 }
 
 export async function deleteAttemptLog(remoteId: string): Promise<void> {
-  await deleteDoc(doc(db, 'attempt_log', remoteId))
+  await api.delete(byId(ROUTE, remoteId))
 }
 
 export async function updateAttemptLog(log: AttemptLog): Promise<void> {
-  const { remoteId, ...data } = log
-  await updateDoc(doc(db, 'attempt_log', remoteId!), data)
+  await api.put(byId(ROUTE, log.remoteId!), body(log))
 }
 
 export async function setAttemptLog(log: AttemptLog): Promise<void> {
-  const { id, syncStatus, ...data } = log
-  await setDoc(doc(db, 'attempt_log', id!), data)
+  await api.put(byId(ROUTE, log.id!), body(log))
 }
 
+/** One request; the server deletes every log of the item in one statement. */
 export async function deleteAttemptLogsByItemId(itemId: string): Promise<void> {
-  const logs = await getAttemptLogs(itemId)
-  for (const log of logs) {
-    if (log.remoteId) {
-      await deleteDoc(doc(db, 'attempt_log', log.remoteId))
-    }
-  }
+  await api.delete(`${ROUTE}?learningItemId=${encodeURIComponent(itemId)}`)
 }

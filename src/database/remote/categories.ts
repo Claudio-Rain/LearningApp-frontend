@@ -1,35 +1,25 @@
-import {
-  collection,
-  getDocs,
-  addDoc,
-  deleteDoc,
-  updateDoc,
-  doc,
-  setDoc
-} from 'firebase/firestore'
-import { db } from './firebase'
+import { api } from './api'
+import { body, byId, withRemoteId } from './rows'
 import type { Category } from '../types'
 
+const ROUTE = 'categories'
+
 export async function getCategories(): Promise<Category[]> {
-  const snapshot = await getDocs(collection(db, 'categories'))
-  return snapshot.docs.map(doc => ({ ...doc.data(), remoteId: doc.id } as Category))
+  return (await api.get<Category[]>(ROUTE)).map(withRemoteId)
 }
 
 export async function addCategory(cat: Category): Promise<string> {
-  const docRef = await addDoc(collection(db, 'categories'), cat)
-  return docRef.id
+  return api.post<string>(ROUTE, body(cat))
 }
 
 export async function deleteCategory(remoteId: string): Promise<void> {
-  await deleteDoc(doc(db, 'categories', remoteId))
+  await api.delete(byId(ROUTE, remoteId))
 }
 
 export async function updateCategory(cat: Category): Promise<void> {
-  const { remoteId, ...data } = cat
-  await updateDoc(doc(db, 'categories', remoteId!), data)
+  await api.put(byId(ROUTE, cat.remoteId!), body(cat))
 }
 
 export async function setCategory(cat: Category): Promise<void> {
-  const { id, syncStatus, ...data } = cat
-  await setDoc(doc(db, 'categories', id!), data)
+  await api.put(byId(ROUTE, cat.id!), body(cat))
 }

@@ -1,47 +1,30 @@
 import { formatISO } from 'date-fns'
-import {
-  collection,
-  getDocs,
-  addDoc,
-  deleteDoc,
-  updateDoc,
-  doc,
-  query,
-  where,
-  setDoc,
-  deleteField,
-  writeBatch
-} from 'firebase/firestore'
-import { db } from './firebase'
+import { api } from './api'
+import { body, byId, withRemoteId } from './rows'
 import type { JSONContent } from '@tiptap/vue-3'
 import type { ItemLabelPatch, LearningItem } from '../types'
 
+const ROUTE = 'learningitems'
+
 export async function getLearningItems(collectionRemoteId: string): Promise<LearningItem[]> {
-  const q = query(
-    collection(db, 'learning_items'),
-    where('collectionId', '==', collectionRemoteId)
-  )
-  const snapshot = await getDocs(q)
-  return snapshot.docs.map(doc => ({ ...doc.data(), remoteId: doc.id } as LearningItem))
+  const items = await api.get<LearningItem[]>(`${ROUTE}?collectionId=${encodeURIComponent(collectionRemoteId)}`)
+  return items.map(withRemoteId)
 }
 
 export async function getAllLearningItems(): Promise<LearningItem[]> {
-  const snapshot = await getDocs(collection(db, 'learning_items'))
-  return snapshot.docs.map(doc => ({ ...doc.data(), remoteId: doc.id } as LearningItem))
+  return (await api.get<LearningItem[]>(ROUTE)).map(withRemoteId)
 }
 
 export async function addLearningItem(item: LearningItem): Promise<string> {
-  const docRef = await addDoc(collection(db, 'learning_items'), item)
-  return docRef.id
+  return api.post<string>(ROUTE, body(item))
 }
 
 export async function deleteLearningItem(remoteId: string): Promise<void> {
-  await deleteDoc(doc(db, 'learning_items', remoteId))
+  await api.delete(byId(ROUTE, remoteId))
 }
 
 export async function updateLearningItem(item: LearningItem): Promise<void> {
-  const { remoteId, ...data } = item
-  await updateDoc(doc(db, 'learning_items', remoteId!), data)
+  await api.put(byId(ROUTE, item.remoteId!), body(item))
 }
 
 /**
@@ -54,49 +37,39 @@ export async function updateLearningItemTitle(
   title: string,
   titleContent?: JSONContent,
 ): Promise<void> {
-  await updateDoc(doc(db, 'learning_items', remoteId), {
+  await api.patch(`${byId(ROUTE, remoteId)}/title`, {
     title,
-    titleContent: titleContent ?? deleteField(),
+    titleContent: titleContent ?? null,
     lastModified: formatISO(new Date())
   })
 }
 
 /**
  * Write label fields on one item without sending its `content`. Bulk labeling
- * touches every item in the library, so this stays a partial `updateDoc` rather
- * than a whole-document `setLearningItem` round-trip. Keys absent from `patch`
- * are left alone on the remote document; a `null` label is an explicit clear
- * and removes the field, so a later pull reports the item as unlabeled.
+ * touches every item in the library, so this stays a partial write rather
+ * than a whole-item `setLearningItem` round-trip. Keys absent from `patch`
+ * are left alone on the server; a `null` label is an explicit clear, so a
+ * later pull reports the item as unlabeled.
  */
 export async function updateLearningItemLabels(
   remoteId: string,
   patch: ItemLabelPatch & { lastModified: string },
 ): Promise<void> {
-  const data = Object.fromEntries(
-    Object.entries(patch).map(([key, value]) => [key, value === null ? deleteField() : value])
-  )
-  await updateDoc(doc(db, 'learning_items', remoteId), data)
+  await api.patch(`${byId(ROUTE, remoteId)}/labels`, patch)
 }
 
 /**
  * Write list positions (see utils/itemOrder.ts) without sending content. The
- * first reorder of a collection numbers every item, so these go out in
- * batches (Firestore allows 500 writes per batch) instead of one by one.
+ * first reorder of a collection numbers every item; the server applies them
+ * all in one transaction, and fails the whole write if an id doesn't exist.
  */
 export async function updateLearningItemPositions(
   writes: { id: string; position: number }[],
   lastModified: string,
 ): Promise<void> {
-  for (let start = 0; start < writes.length; start += 500) {
-    const batch = writeBatch(db)
-    for (const { id, position } of writes.slice(start, start + 500)) {
-      batch.update(doc(db, 'learning_items', id), { position, lastModified })
-    }
-    await batch.commit()
-  }
+  await api.patch(`${ROUTE}/positions`, { writes, lastModified })
 }
 
 export async function setLearningItem(item: LearningItem): Promise<void> {
-  const { id, syncStatus, ...data } = item
-  await setDoc(doc(db, 'learning_items', id!), data)
+  await api.put(byId(ROUTE, item.id!), body(item))
 }

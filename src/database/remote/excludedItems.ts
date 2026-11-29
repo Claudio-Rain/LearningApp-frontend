@@ -1,35 +1,27 @@
-import {
-  collection,
-  getDocs,
-  addDoc,
-  deleteDoc,
-  doc,
-  setDoc,
-  writeBatch
-} from 'firebase/firestore'
-import { db } from './firebase'
+import { api } from './api'
+import { body, byId, withRemoteId } from './rows'
 import type { ExcludedItem } from '../types'
 
+const ROUTE = 'excludeditems'
+
 export async function getExcludedItems(): Promise<ExcludedItem[]> {
-  const snapshot = await getDocs(collection(db, 'excluded_items'))
-  return snapshot.docs.map(doc => ({ ...doc.data(), remoteId: doc.id } as ExcludedItem))
+  return (await api.get<ExcludedItem[]>(ROUTE)).map(withRemoteId)
 }
 
 export async function addExcludedItem(item: ExcludedItem): Promise<string> {
-  const docRef = await addDoc(collection(db, 'excluded_items'), item)
-  return docRef.id
+  return api.post<string>(ROUTE, body(item))
 }
 
 export async function deleteExcludedItem(remoteId: string): Promise<void> {
-  await deleteDoc(doc(db, 'excluded_items', remoteId))
+  await api.delete(byId(ROUTE, remoteId))
 }
 
 export async function setExcludedItem(item: ExcludedItem): Promise<void> {
-  const { id, syncStatus, ...data } = item
-  await setDoc(doc(db, 'excluded_items', id!), data)
+  await api.put(byId(ROUTE, item.id!), body(item))
 }
 
-// Firestore commits at most 500 operations per batch.
+// Rows per request: keeps each well under the API's 4 MB request limit (an
+// exclusion is ~150 bytes).
 const BATCH_LIMIT = 500
 
 /**
@@ -37,18 +29,14 @@ const BATCH_LIMIT = 500
  * instead of one per row. This is what makes building a study set (which can
  * exclude hundreds of items at once) a second's work rather than minutes.
  *
- * Each doc is keyed by the item's local id, exactly as setExcludedItem does, so
- * a re-run overwrites rather than duplicating. A batch is all-or-nothing: if a
- * chunk throws, none of its rows were written and the caller should leave them
- * pending for the next sync.
+ * Each row is keyed by the item's local id, exactly as setExcludedItem does,
+ * so a re-run overwrites rather than duplicating. Each request is one server
+ * transaction, all-or-nothing: if a chunk throws, none of its rows were
+ * written and the caller should leave them pending for the next sync.
  */
 export async function setExcludedItems(items: ExcludedItem[]): Promise<void> {
   for (let start = 0; start < items.length; start += BATCH_LIMIT) {
-    const batch = writeBatch(db)
-    for (const item of items.slice(start, start + BATCH_LIMIT)) {
-      const { id, syncStatus, ...data } = item
-      batch.set(doc(db, 'excluded_items', id!), data)
-    }
-    await batch.commit()
+    const chunk = items.slice(start, start + BATCH_LIMIT).map(item => ({ ...body(item), id: item.id! }))
+    await api.put(ROUTE, chunk)
   }
 }

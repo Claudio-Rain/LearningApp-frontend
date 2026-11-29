@@ -1,48 +1,30 @@
-import {
-  collection,
-  getDocs,
-  addDoc,
-  deleteDoc,
-  updateDoc,
-  doc,
-  query,
-  where,
-  setDoc
-} from 'firebase/firestore'
-import { db } from './firebase'
+import { api } from './api'
+import { body, byId, withRemoteId } from './rows'
 import type { CardProgress } from '../types'
 
+const ROUTE = 'cardprogress'
+
 export async function getCardProgress(itemId: string): Promise<CardProgress | undefined> {
-  const q = query(
-    collection(db, 'card_progress'),
-    where('learning_item_id', '==', itemId)
-  )
-  const snapshot = await getDocs(q)
-  return snapshot.docs[0]
-    ? ({ ...snapshot.docs[0].data(), remoteId: snapshot.docs[0].id } as CardProgress)
-    : undefined
+  const rows = await api.get<CardProgress[]>(`${ROUTE}?learningItemId=${encodeURIComponent(itemId)}`)
+  return rows[0] ? withRemoteId(rows[0]) : undefined
 }
 
 export async function getAllCardProgress(): Promise<CardProgress[]> {
-  const snapshot = await getDocs(collection(db, 'card_progress'))
-  return snapshot.docs.map(doc => ({ ...doc.data(), remoteId: doc.id } as CardProgress))
+  return (await api.get<CardProgress[]>(ROUTE)).map(withRemoteId)
 }
 
 export async function addCardProgress(progress: CardProgress): Promise<string> {
-  const docRef = await addDoc(collection(db, 'card_progress'), progress)
-  return docRef.id
+  return api.post<string>(ROUTE, body(progress))
 }
 
 export async function deleteCardProgress(remoteId: string): Promise<void> {
-  await deleteDoc(doc(db, 'card_progress', remoteId))
+  await api.delete(byId(ROUTE, remoteId))
 }
 
 export async function updateCardProgress(progress: CardProgress): Promise<void> {
-  const { remoteId, ...data } = progress
-  await updateDoc(doc(db, 'card_progress', remoteId!), data)
+  await api.put(byId(ROUTE, progress.remoteId!), body(progress))
 }
 
 export async function setCardProgress(progress: CardProgress): Promise<void> {
-  const { id, syncStatus, ...data } = progress
-  await setDoc(doc(db, 'card_progress', id!), data)
+  await api.put(byId(ROUTE, progress.id!), body(progress))
 }
