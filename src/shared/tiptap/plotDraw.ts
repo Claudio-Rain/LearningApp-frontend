@@ -8,7 +8,14 @@
 
 import { mathTextHtml, renderMath } from '@/utils/mathText'
 import { EvalBuiltIn, type FunctionPlotAnnotation, type FunctionPlotDatum, type FunctionPlotOptions } from 'function-plot'
-import { DEFAULT_X_DOMAIN, isSequence, normalizeExpression, plainLabel, type PlotSpec } from '@/utils/plotSpec'
+import {
+  DEFAULT_X_DOMAIN,
+  isSequence,
+  normalizeExpression,
+  plainLabel,
+  type PlotSpec,
+  type PlotVector,
+} from '@/utils/plotSpec'
 
 // Constants the evaluator doesn't know by name. (Its scope only takes numbers,
 // which is why ln/arcsin are rewritten in normalizeExpression instead.)
@@ -249,10 +256,128 @@ const sequenceDatum = (f: Fn, xDomain: Range, color: string): FunctionPlotDatum 
     attr: { r: '4', opacity: '1', fill: color, class: 'fplot-point' },
   }) as FunctionPlotDatum
 
+// --- vectors --------------------------------------------------------------------
+
+/** A vector at the sliders' current values: from (ox, oy) to (tx, ty). */
+interface Arrow {
+  ox: number
+  oy: number
+  tx: number
+  ty: number
+  label: string
+}
+
+/** Every expression a vector uses, in a fixed order (for the syntax check). */
+const vectorSources = (vectors: PlotVector[]): string[] =>
+  vectors.flatMap(v => [v.x, v.y, ...(v.fromX !== undefined && v.fromY !== undefined ? [v.fromX, v.fromY] : [])])
+
+/** A vector component's value; components don't use x, so any x will do. */
+const valueOf = (expr: string, scope: Scope): number => evaluator(normalizeExpression(expr), 'x', scope)(0)
+
+const arrowsAt = (vectors: PlotVector[], scope: Scope): Arrow[] =>
+  vectors.map(v => {
+    const from = v.fromX !== undefined && v.fromY !== undefined
+    const ox = from ? valueOf(v.fromX!, scope) : 0
+    const oy = from ? valueOf(v.fromY!, scope) : 0
+    return { ox, oy, tx: ox + valueOf(v.x, scope), ty: oy + valueOf(v.y, scope), label: v.label ?? '' }
+  })
+
+/**
+ * Ranges around the arrows (and the origin and marked points) with the same
+ * units per pixel on both axes, so angles and lengths look right: a vector
+ * plot with stretched axes would show perpendicular vectors at 70°.
+ */
+const equalScaleDomains = (xs: number[], ys: number[], w: number, h: number): [Range, Range] => {
+  let [x0, x1] = [Math.min(...xs), Math.max(...xs)]
+  let [y0, y1] = [Math.min(...ys), Math.max(...ys)]
+  const pad = Math.max(x1 - x0, y1 - y0, 1) * 0.15
+  ;[x0, x1, y0, y1] = [x0 - pad, x1 + pad, y0 - pad, y1 + pad]
+  const unit = Math.max((x1 - x0) / w, (y1 - y0) / h)
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2]
+  return [
+    [cx - (unit * w) / 2, cx + (unit * w) / 2],
+    [cy - (unit * h) / 2, cy + (unit * h) / 2],
+  ]
+}
+
+// The arrowhead is drawn here rather than with function-plot's vector marker,
+// which is one fixed grey for every arrow; this one takes the arrow's colour.
+const HEAD_PX = 11
+const HEAD_ANGLE = Math.PI / 7
+
+/** Each arrow as a shaft and a two-stroke head in its colour, plus its label by the tip. */
+const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: number): FunctionPlotDatum[] =>
+  arrows.flatMap((a, i) => {
+    const color = COLORS[(firstColor + i) % COLORS.length]!
+    const line = (points: number[][]): FunctionPlotDatum =>
+      ({
+        fnType: 'points',
+        graphType: 'polyline',
+        points,
+        color,
+        skipTip: true,
+        attr: { 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+      }) as FunctionPlotDatum
+    const [p0x, p0y, p1x, p1y] = [s.px(a.ox), s.py(a.oy), s.px(a.tx), s.py(a.ty)]
+    const length = Math.hypot(p1x - p0x, p1y - p0y)
+    if (!(length >= 1)) return [] // a zero (or undefined) vector has nothing to draw
+
+    const [ux, uy] = [(p1x - p0x) / length, (p1y - p0y) / length]
+    const head = Math.min(HEAD_PX, length * 0.45)
+    const wing = (sign: 1 | -1) => {
+      const [c, sn] = [Math.cos(HEAD_ANGLE), sign * Math.sin(HEAD_ANGLE)]
+      return [s.vx(p1x - head * (ux * c - uy * sn)), s.vy(p1y - head * (ux * sn + uy * c))]
+    }
+    const data = [line([[a.ox, a.oy], [a.tx, a.ty]]), line([wing(1), [a.tx, a.ty], wing(-1)])]
+
+    placer.reserve({ x1: p1x - 6, y1: p1y - 6, x2: p1x + 6, y2: p1y + 6 })
+    if (a.label) {
+      const text = plainLabel(a.label)
+      const anchor = ux >= 0 ? 'start' : 'end'
+      const [bx, by] = [p1x + ux * 9, p1y + uy * 9]
+      const spot = placer.place(text, [
+        { px: bx, py: by + (uy > 0 ? 14 : -2), anchor },
+        { px: bx - uy * 12, py: by + ux * 12 + 5, anchor },
+        { px: bx + uy * 12, py: by - ux * 12 + 5, anchor },
+        { px: (p0x + p1x) / 2 + 6, py: (p0y + p1y) / 2 - 6, anchor: 'start' },
+      ], true)
+      if (spot) data.push(textDatum(s, spot, text, color))
+    }
+    return data
+  })
+
 const lineAnnotations = (spec: PlotSpec): FunctionPlotAnnotation[] => [
   ...(spec.area ? [{ x: spec.area[0] }, { x: spec.area[1] }] : []),
   ...(spec.lines ?? []).map(l => (l.axis === 'x' ? { x: l.at } : { y: l.at })),
 ]
+
+/**
+ * The x and y ranges to draw. Fitted at the sliders' starting values, so
+ * dragging one moves the curve over still axes instead of rescaling the
+ * whole plot under it. A plot of only vectors, with no ranges given, gets
+ * equal units on both axes.
+ */
+const plotDomains = (spec: PlotSpec, fns: string[], sequence: boolean[], w: number, h: number): [Range, Range] => {
+  const startArrows = arrowsAt(spec.vectors ?? [], scopeFor(spec))
+  if (startArrows.length && !fns.length && !spec.xDomain && !spec.yDomain) {
+    const marks = spec.points ?? []
+    return equalScaleDomains(
+      [0, ...startArrows.flatMap(a => [a.ox, a.tx]), ...marks.map(p => p.x)],
+      [0, ...startArrows.flatMap(a => [a.oy, a.ty]), ...marks.map(p => p.y)],
+      w,
+      h
+    )
+  }
+  // Sequences usually start at n = 1; -5..5 would waste half the plot.
+  const xDomain = spec.xDomain ?? (fns.length && sequence.every(Boolean) ? SEQUENCE_X_DOMAIN : DEFAULT_X_DOMAIN)
+  const extraY = [
+    ...(spec.points ?? []).map(p => p.y),
+    ...(spec.lines ?? []).filter(l => l.axis === 'y').map(l => l.at),
+    ...startArrows.flatMap(a => [a.oy, a.ty]),
+  ]
+  const startFs = fns.map((fn, i) => evaluator(fn, sequence[i] ? 'n' : 'x', scopeFor(spec)))
+  return [xDomain, spec.yDomain ?? fitYDomain(sampleValues(startFs, sequence, xDomain), extraY)]
+}
 
 export type PlotBuild =
   | { error: string }
@@ -268,23 +393,19 @@ export const buildPlot = (spec: PlotSpec, width: number, height: number, values:
   const variable = (i: number) => (sequence[i] ? 'n' : 'x')
   const scope = scopeFor(spec, values)
   const fs = fns.map((fn, i) => evaluator(fn, variable(i), scope))
-  const error = findBadExpression(spec.functions, fs)
+  const vectors = spec.vectors ?? []
+  const components = vectorSources(vectors)
+  const error =
+    findBadExpression(spec.functions, fs) ||
+    findBadExpression(components, components.map(c => evaluator(normalizeExpression(c), 'x', scope)))
   if (error) return { error }
-
-  // Sequences usually start at n = 1; -5..5 would waste half the plot.
-  const xDomain = spec.xDomain ?? (sequence.every(Boolean) ? SEQUENCE_X_DOMAIN : DEFAULT_X_DOMAIN)
-  const extraY = [
-    ...(spec.points ?? []).map(p => p.y),
-    ...(spec.lines ?? []).filter(l => l.axis === 'y').map(l => l.at),
-  ]
-  // Fitted at the sliders' starting values, so dragging one moves the curve
-  // over still axes instead of rescaling the whole plot under it.
-  const startFs = fns.map((fn, i) => evaluator(fn, variable(i), scopeFor(spec)))
-  const yDomain = spec.yDomain ?? fitYDomain(sampleValues(startFs, sequence, xDomain), extraY)
-  const base = { ...BASE, scope }
 
   const w = width - MARGIN.left - MARGIN.right
   const h = height - MARGIN.top - MARGIN.bottom
+
+  const [xDomain, yDomain] = plotDomains(spec, fns, sequence, w, h)
+  const base = { ...BASE, scope }
+
   const s = scales(xDomain, yDomain, w, h)
   const placer = new Placer(w, h)
 
@@ -296,7 +417,7 @@ export const buildPlot = (spec: PlotSpec, width: number, height: number, values:
     return { ...base, fn, color, ...(label && { title: label }) } as FunctionPlotDatum
   })
   // Tangent and area only make sense on a continuous first function.
-  const continuousFirst = !sequence[0]
+  const continuousFirst = fns.length > 0 && !sequence[0]
   if (spec.area && continuousFirst) {
     data.push({ ...base, fn: fns[0], closed: true, range: spec.area, skipTip: true, color: COLORS[0] })
   }
@@ -309,7 +430,11 @@ export const buildPlot = (spec: PlotSpec, width: number, height: number, values:
     data[0]!.derivative = { fn: scope => slope(f0, Number(scope.x)), x0, updateOnMouseMove: true }
   }
 
-  data.push(...pointData(spec, s, placer), ...lineLabelData(spec, s, placer))
+  data.push(
+    ...pointData(spec, s, placer),
+    ...arrowData(arrowsAt(vectors, scope), s, placer, fns.length),
+    ...lineLabelData(spec, s, placer)
+  )
 
   return {
     options: {

@@ -41,7 +41,14 @@ const PLOT_GUIDE =
   `live (start value, then range); use the name in the functions, e.g. y = a*sin(b*x). Up to 4. ` +
   `Use sliders when the point is how a parameter shapes the curve (amplitude, slope, growth ` +
   `rate, a in a·x² + b, the n of a Taylor polynomial…), not for a fixed picture.\n` +
-  `ALWAYS give both x and y ranges, framed tightly around what the explanation is about (a point ` +
+  `- VECTORS (physics, linear algebra): "vector: 3, 1 \\"a\\"" draws an arrow from the origin with ` +
+  `those components; "vector: 1, 2 from 3, 1 \\"b\\"" starts it at (3, 1), for tip-to-tail sums, ` +
+  `parallelograms, projections or a force applied at a point. Components may use sliders, e.g. ` +
+  `"vector: 3*cos(t), 3*sin(t)" with "slider: t = 1, 0..pi". A plot may hold only vectors, with no ` +
+  `function; then leave out x and y so the app frames them with equal units on both axes and angles ` +
+  `look right. Draw 3D vectors through a 2D example in the plane. Up to 6 arrows; a vector topic ` +
+  `should show its vectors, not only formulas.\n` +
+  `ALWAYS give both x and y ranges (except for a vectors-only plot), framed tightly around what the explanation is about (a point ` +
   `and its neighbourhood, not the default -5..5 where a parabola reaches 25 and flattens everything ` +
   `else). Keep it to what the reader must see: at most 3 curves and a few labelled marks. Use at ` +
   `most one plot and only when it adds understanding.`

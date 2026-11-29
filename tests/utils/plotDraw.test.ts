@@ -126,3 +126,56 @@ describe('buildPlot sliders', () => {
     expect(at(3)).toEqual(at(1))
   })
 })
+
+describe('buildPlot vectors', () => {
+  const build = (block: string, values: Record<string, number> = {}, width = 760, height = 460) => {
+    const built = buildPlot(parsePlotSpec(block)!, width, height, values)
+    if ('error' in built) throw new Error(built.error)
+    return built.options
+  }
+  type Polyline = FunctionPlotDatum & { points: number[][]; color: string }
+  const polylines = (block: string, values?: Record<string, number>) =>
+    (build(block, values).data as Polyline[]).filter(d => d.fnType === 'points' && d.graphType === 'polyline')
+
+  it('draws each arrow as a shaft and a head ending at the tip, in its own colour', () => {
+    const lines = polylines('vector: 3, 1 "a"\nvector: 1, 2 from 3, 1 "b"')
+    expect(lines).toHaveLength(4)
+    const [shaftA, headA, shaftB, headB] = lines
+    expect(shaftA!.points).toEqual([[0, 0], [3, 1]])
+    expect(headA!.points[1]).toEqual([3, 1])
+    expect(shaftB!.points).toEqual([[3, 1], [4, 3]])
+    expect(headB!.points[1]).toEqual([4, 3])
+    expect(shaftA!.color).toBe(headA!.color)
+    expect(shaftA!.color).not.toBe(shaftB!.color)
+  })
+
+  it('writes each label in the colour of its arrow', () => {
+    const texts = (build('vector: 3, 1 "a"').data as TextDatum[]).filter(d => d.graphType === 'text')
+    expect(texts.map(t => t.text)).toEqual(['a'])
+  })
+
+  it('frames a vectors-only plot with equal units on both axes', () => {
+    const { xAxis, yAxis } = build('vector: 4, 1\nvector: -1, 3')
+    const [x0, x1] = xAxis!.domain as [number, number]
+    const [y0, y1] = yAxis!.domain as [number, number]
+    // 760x460 outer size minus function-plot's margins: 700 x 420 pixels.
+    expect((x1 - x0) / 700).toBeCloseTo((y1 - y0) / 420, 9)
+    expect(x0).toBeLessThan(-1)
+    expect(x1).toBeGreaterThan(4)
+    expect(y0).toBeLessThan(0)
+    expect(y1).toBeGreaterThan(3)
+  })
+
+  it('moves an arrow with its slider', () => {
+    const block = 'vector: 3*cos(t), 3*sin(t) "b"\nslider: t = 0, 0..pi'
+    expect(polylines(block)[0]!.points).toEqual([[0, 0], [3, 0]])
+    const [, tip] = polylines(block, { t: Math.PI / 2 })[0]!.points
+    expect(tip![0]).toBeCloseTo(0, 9)
+    expect(tip![1]).toBeCloseTo(3, 9)
+  })
+
+  it('skips a zero vector and reports a bad component', () => {
+    expect(polylines('vector: 0, 0\nvector: 1, 1')).toHaveLength(2)
+    expect('error' in buildPlot(parsePlotSpec('vector: 3 +, 1')!, 760, 460)).toBe(true)
+  })
+})

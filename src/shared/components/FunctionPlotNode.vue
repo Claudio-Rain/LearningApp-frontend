@@ -29,10 +29,10 @@
       <div ref="target" class="fplot__target" />
 
       <div v-if="error" class="fplot__message fplot__message--error">Couldn't plot {{ error }}</div>
-      <div v-else-if="!shown.functions.length" class="fplot__message">Empty plot</div>
+      <div v-else-if="!hasPlotContent(shown)" class="fplot__message">Empty plot</div>
 
       <button
-        v-if="!active && !error && shown.functions.length"
+        v-if="!active && !error && hasPlotContent(shown)"
         type="button"
         class="fplot__shield"
         @click="activate"
@@ -108,12 +108,12 @@
         />
       </label>
       <label class="fplot__field fplot__field--wide">
-        <span>Points, guide lines and sliders (optional), one per line</span>
+        <span>Vectors, points, guide lines and sliders (optional), one per line</span>
         <textarea
           v-model="draft.marks"
           rows="3"
           spellcheck="false"
-          placeholder="point: 1, 1 &quot;(a, L)&quot;&#10;hline: 1.5 &quot;L + ε&quot;&#10;slider: a = 1, -3..3 &quot;amplitude&quot;"
+          placeholder="vector: 3, 1 &quot;a&quot;&#10;point: 1, 1 &quot;(a, L)&quot;&#10;hline: 1.5 &quot;L + ε&quot;&#10;slider: a = 1, -3..3 &quot;amplitude&quot;"
         />
       </label>
       <div class="fplot__row">
@@ -149,7 +149,8 @@
         <code>vline</code> is vertical (x = …), <code>hline</code> horizontal (y = …).
         Write a sequence in <code>n</code> (e.g. <code>(-1)^n/n</code>) to draw it as dots at whole n.
         <code>slider: a = 1, -3..3</code> adds a slider for <code>a</code>, to use in the functions
-        (<code>a*sin(x)</code>).
+        (<code>a*sin(x)</code>). <code>vector: 3, 1 "a"</code> draws an arrow from the origin;
+        <code>vector: 1, 2 from 3, 1</code> starts it at (3, 1). A plot of only vectors needs no function.
       </p>
       <div class="fplot__actions">
         <button type="button" class="fplot__btn fplot__btn--danger" @click="deleteNode()">Delete</button>
@@ -173,6 +174,8 @@ import {
   parseNumber,
   parsePlotSpec,
   sliderLines,
+  vectorLines,
+  hasPlotContent,
   type PlotParam,
   type PlotSpec,
 } from '@/utils/plotSpec'
@@ -205,6 +208,7 @@ const saved = computed<PlotSpec>(() => {
     tangent: !!a.tangent,
     area: a.area ?? null,
     params: a.params ?? undefined,
+    vectors: a.vectors ?? undefined,
   }
 })
 
@@ -247,6 +251,7 @@ const draftSpec = computed<PlotSpec>(() => {
     tangent: draft.tangent,
     area: rangeFrom(draft.areaFrom, draft.areaTo),
     params: parsed?.params,
+    vectors: parsed?.vectors,
   }
 })
 
@@ -268,10 +273,11 @@ function startEdit() {
   const s = saved.value
   Object.assign(draft, {
     title: s.title ?? '',
+    // A new plot starts as y = x^2; a vectors-only plot keeps its empty field.
     functions: s.functions.length
       ? s.functions.map((fn, i) => (s.labels?.[i] ? `${fn} "${s.labels[i]}"` : fn)).join('\n')
-      : 'x^2',
-    marks: [...markLines(s), ...sliderLines(s)].join('\n'),
+      : hasPlotContent(s) ? '' : 'x^2',
+    marks: [...vectorLines(s), ...markLines(s), ...sliderLines(s)].join('\n'),
     xFrom: fmt(s.xDomain?.[0]),
     xTo: fmt(s.xDomain?.[1]),
     yFrom: fmt(s.yDomain?.[0]),
@@ -286,7 +292,7 @@ function startEdit() {
 
 function commit() {
   const s = draftSpec.value
-  if (!s.functions.length) {
+  if (!hasPlotContent(s)) {
     props.deleteNode()
     return
   }
@@ -304,13 +310,14 @@ function commit() {
     tangent: !!s.tangent,
     area: s.area ?? null,
     params: s.params ?? null,
+    vectors: s.vectors ?? null,
   })
 }
 
 function cancel() {
   editing.value = false
   // A plot that was never filled in has nothing to go back to.
-  if (!saved.value.functions.length) props.deleteNode()
+  if (!hasPlotContent(saved.value)) props.deleteNode()
 }
 
 // --- sliders -----------------------------------------------------------------
@@ -400,7 +407,7 @@ function draw() {
   viewMoved.value = false
   const el = target.value
   const spec = shown.value
-  if (!el || !width.value || !spec.functions.length) return
+  if (!el || !width.value || !hasPlotContent(spec)) return
 
   // The frame is capped in CSS, so this keeps a readable ~8:5 shape.
   const plotWidth = width.value - AXIS_GUTTER
@@ -464,7 +471,7 @@ onMounted(() => {
   document.addEventListener('pointerdown', onPointerDown, true)
 
   // A freshly inserted plot has no functions yet: open the form straight away.
-  if (editable.value && !saved.value.functions.length) startEdit()
+  if (editable.value && !hasPlotContent(saved.value)) startEdit()
 })
 
 onBeforeUnmount(() => {

@@ -16,10 +16,16 @@
 //   tangent
 //   area: 0, 3
 //   slider: a = 1, -3..3 "amplitude"
+//   vector: 3, 1 "a"
+//   vector: 1, 2 from 3, 1 "b"
 //   ```
 //
 // A slider declares a parameter the functions can use (y = a*sin(x)); the
 // plot shows a slider for it and redraws as it's dragged.
+//
+// A vector is an arrow from the origin (or from the point after "from") with
+// these components; components may use sliders (vector: 3*cos(t), 3*sin(t)).
+// A plot may hold only vectors, with no function at all.
 //
 // Any line that isn't a setting is a function of x. A trailing "quoted text"
 // on a function, point or line is its label. This file has no DOM and no
@@ -48,8 +54,20 @@ export interface PlotParam {
   label?: string
 }
 
+/**
+ * An arrow: components (x, y), drawn from (fromX, fromY), else from the
+ * origin. Each is an expression, so it can follow the sliders.
+ */
+export interface PlotVector {
+  x: string
+  y: string
+  fromX?: string
+  fromY?: string
+  label?: string
+}
+
 export interface PlotSpec {
-  /** Expressions in x, as the user typed them. */
+  /** Expressions in x, as the user typed them. May be empty when there are vectors. */
   functions: string[]
   /** Names for the functions, by index; '' (or missing) means unnamed. */
   labels?: string[]
@@ -69,7 +87,13 @@ export interface PlotSpec {
   area?: [number, number] | null
   /** Parameters the functions use, each with a slider under the plot. */
   params?: PlotParam[]
+  /** Arrows, e.g. two vectors and their sum. */
+  vectors?: PlotVector[]
 }
+
+/** Whether a spec draws anything: a curve or an arrow. */
+export const hasPlotContent = (spec: Pick<PlotSpec, 'functions' | 'vectors'>): boolean =>
+  spec.functions.length > 0 || (spec.vectors?.length ?? 0) > 0
 
 export const DEFAULT_X_DOMAIN: [number, number] = [-5, 5]
 
@@ -81,6 +105,9 @@ export const MAX_MARKS = 12
 
 /** Sliders under one plot; more than this is a control panel, not a picture. */
 export const MAX_PARAMS = 4
+
+/** Arrows in one plot: two vectors, their sum, a projection and a couple more. */
+export const MAX_VECTORS = 6
 
 // --- expressions ------------------------------------------------------------
 
@@ -293,6 +320,62 @@ const applyMark = (spec: PlotSpec, line: string): boolean => {
   return true
 }
 
+const VECTOR_SETTING = /^(vector|vec)\s*[:=]\s*(.+)$/i
+const VECTOR_FROM = /\s+(?:from|desde)\s+/i
+
+/** Split on commas outside parentheses, so "max(a, b), 2" is two parts. */
+const splitTopLevel = (text: string): string[] => {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '(') depth++
+    else if (c === ')') depth--
+    else if (c === ',' && depth === 0) {
+      parts.push(text.slice(start, i))
+      start = i + 1
+    }
+  }
+  parts.push(text.slice(start))
+  return parts.map(p => p.trim())
+}
+
+/** "(2, -1)" -> "2, -1", but only when the brackets wrap the whole pair: not "sin(t), cos(t)". */
+const unwrap = (text: string): string => {
+  const t = text.trim()
+  if (!/^[([]/.test(t) || !/[)\]]$/.test(t)) return t
+  let depth = 0
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === '(' || t[i] === '[') depth++
+    else if (t[i] === ')' || t[i] === ']') depth--
+    if (depth === 0 && i < t.length - 1) return t // the first bracket closes early
+  }
+  return t.slice(1, -1)
+}
+
+/** "3*cos(t), 2" as two component expressions, or null. */
+const parseComponents = (text: string): [string, string] | null => {
+  const parts = splitTopLevel(unwrap(text))
+  return parts.length === 2 && parts.every(Boolean) ? [parts[0]!, parts[1]!] : null
+}
+
+const applyVector = (spec: PlotSpec, line: string): boolean => {
+  const m = VECTOR_SETTING.exec(line)
+  if (!m) return false
+  // Like a slider, a malformed vector line is still dropped, not read as a function.
+  const [body, label] = splitLabel(m[2]!)
+  const [tipText, fromText] = body.split(VECTOR_FROM)
+  const tip = parseComponents(tipText ?? '')
+  const from = fromText === undefined ? null : parseComponents(fromText)
+  const vectors = (spec.vectors ??= [])
+  if (tip && (fromText === undefined || from) && vectors.length < MAX_VECTORS) {
+    vectors.push({ x: tip[0], y: tip[1], ...(from && { fromX: from[0], fromY: from[1] }), ...(label && { label }) })
+  }
+  if (!vectors.length) delete spec.vectors
+  return true
+}
+
 /** Apply one setting line to the spec; false when the line isn't a setting. */
 const applySetting = (spec: PlotSpec, line: string): boolean => {
   if (TANGENT.test(line)) {
@@ -304,7 +387,7 @@ const applySetting = (spec: PlotSpec, line: string): boolean => {
     spec.title = title[2]!.trim()
     return true
   }
-  return applyRange(spec, line) || applyMark(spec, line) || applySlider(spec, line)
+  return applyRange(spec, line) || applyMark(spec, line) || applySlider(spec, line) || applyVector(spec, line)
 }
 
 const addFunction = (spec: PlotSpec, line: string) => {
@@ -319,7 +402,7 @@ const addFunction = (spec: PlotSpec, line: string) => {
   }
 }
 
-/** Read a ```plot block's body. Returns null when it has no function to draw. */
+/** Read a ```plot block's body. Returns null when it has nothing to draw. */
 export const parsePlotSpec = (text: string): PlotSpec | null => {
   const spec: PlotSpec = { functions: [] }
   for (const raw of text.split('\n')) {
@@ -327,7 +410,7 @@ export const parsePlotSpec = (text: string): PlotSpec | null => {
     if (!line || line.startsWith('#') || applySetting(spec, line)) continue
     addFunction(spec, line)
   }
-  if (!spec.functions.length) return null
+  if (!hasPlotContent(spec)) return null
   // Labels are set by index, so fill the holes left by unnamed functions.
   if (spec.labels) spec.labels = spec.functions.map((_, i) => spec.labels![i] ?? '')
   return spec
@@ -363,11 +446,19 @@ export const sliderLines = (spec: Pick<PlotSpec, 'params'>): string[] =>
     p => `slider: ${p.name} = ${formatNumber(p.value)}, ${formatNumber(p.min)}..${formatNumber(p.max)}${quote(p.label)}`
   )
 
+/** The vector lines of a spec, one per arrow. */
+export const vectorLines = (spec: Pick<PlotSpec, 'vectors'>): string[] =>
+  (spec.vectors ?? []).map(v => {
+    const from = v.fromX !== undefined && v.fromY !== undefined ? ` from ${v.fromX}, ${v.fromY}` : ''
+    return `vector: ${v.x}, ${v.y}${from}${quote(v.label)}`
+  })
+
 /** The ```plot block body for a spec; parsePlotSpec reads it back unchanged. */
 export const plotSpecToText = (spec: PlotSpec): string => {
   const lines: string[] = []
   if (spec.title) lines.push(`title: ${spec.title}`)
   spec.functions.forEach((fn, i) => lines.push(functionLine(fn, spec.labels?.[i])))
+  lines.push(...vectorLines(spec))
   lines.push(...markLines(spec))
   lines.push(...sliderLines(spec))
   if (spec.xDomain) lines.push(`x: ${formatRange(spec.xDomain)}`)

@@ -192,3 +192,44 @@ describe('sliders', () => {
     expect(plotSpecToText(parsePlotSpec(text)!)).toBe(text)
   })
 })
+
+describe('vectors', () => {
+  it('reads arrows from the origin and from a point, with labels', () => {
+    const spec = parsePlotSpec('vector: 3, 1 "a"\nvector: 1, 2 from 3, 1 "b"\nvector: (2, -1)')!
+    expect(spec.functions).toEqual([])
+    expect(spec.vectors).toEqual([
+      { x: '3', y: '1', label: 'a' },
+      { x: '1', y: '2', fromX: '3', fromY: '1', label: 'b' },
+      { x: '2', y: '-1' },
+    ])
+  })
+
+  it('keeps components that are expressions, commas inside calls included', () => {
+    const spec = parsePlotSpec('vector: 3*cos(t), max(1, t) "b"\nslider: t = 1, 0..pi')!
+    expect(spec.vectors).toEqual([{ x: '3*cos(t)', y: 'max(1, t)', label: 'b' }])
+  })
+
+  it('drops a malformed vector line instead of reading it as a function', () => {
+    expect(parsePlotSpec('vector: 3\nvector: 1, 2 from 4')).toBeNull()
+    expect(parsePlotSpec('x^2\nvector: oops')!.functions).toEqual(['x^2'])
+  })
+
+  it('round-trips through the text form', () => {
+    const text = 'title: Sum\nvector: 3, 1 "a"\nvector: 1, 2 from 3, 1 "b"\nvector: 4, 3 "a + b"'
+    const spec = parsePlotSpec(text)!
+    expect(parsePlotSpec(plotSpecToText(spec))).toEqual(spec)
+  })
+
+  it('becomes a plot node from markdown, with no function needed', () => {
+    const doc = markdownToTiptap('```plot\nvector: 3, 1 "a"\n```')
+    expect(doc.content?.[0]).toMatchObject({ type: 'functionPlot', attrs: { functions: [], vectors: [{ x: '3', y: '1' }] } })
+  })
+})
+
+describe('vector components in brackets', () => {
+  it('unwraps only brackets around the whole pair', () => {
+    expect(parsePlotSpec('vector: [4, 2]')!.vectors).toEqual([{ x: '4', y: '2' }])
+    expect(parsePlotSpec('vector: sin(t), cos(t)\nslider: t = 1, 0..3')!.vectors).toEqual([{ x: 'sin(t)', y: 'cos(t)' }])
+    expect(parsePlotSpec('vector: (a+1), (2)\nslider: a = 1, 0..3')!.vectors).toEqual([{ x: '(a+1)', y: '(2)' }])
+  })
+})
