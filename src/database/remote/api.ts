@@ -5,7 +5,16 @@
 // extension pages and the extension's background service worker (which has
 // no XMLHttpRequest), and what we need from it fits in this file.
 
-import { getServerApiKey } from './serverKey'
+/**
+ * The API key, baked in at build time: `deploy.sh` reads it from the server
+ * and passes it to the build, so nobody has to enter it. It's visible to
+ * anyone who reads the bundle. It keeps out bots probing /api blindly, not a
+ * person who looks. Real sign-in is a separate, later epic. Unset in
+ * `npm run dev`, where the local backend doesn't ask for one.
+ */
+function serverApiKey(): string | undefined {
+  return import.meta.env.VITE_SERVER_API_KEY || undefined
+}
 
 /** Where the API lives when the app isn't served by it (the Chrome extension). */
 export const PRODUCTION_ORIGIN = 'https://learningapp.alwaysdata.net'
@@ -64,7 +73,7 @@ export async function apiRequest<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const key = await getServerApiKey()
+  const key = serverApiKey()
   if (key) headers['X-Api-Key'] = key
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 

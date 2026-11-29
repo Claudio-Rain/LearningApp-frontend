@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-vi.mock('@/database/remote/serverKey', () => ({ getServerApiKey: vi.fn() }))
-
 import { api, apiBaseUrl, ApiError, PRODUCTION_ORIGIN } from '@/database/remote/api'
-import { getServerApiKey } from '@/database/remote/serverKey'
 
 const WEB = { protocol: 'https:', origin: 'https://learningapp.alwaysdata.net' }
 
@@ -13,12 +10,13 @@ beforeEach(() => {
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('location', WEB)
-  vi.mocked(getServerApiKey).mockResolvedValue('secret-key')
+  // What deploy.sh passes to the build.
+  vi.stubEnv('VITE_SERVER_API_KEY', 'secret-key')
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.useRealTimers()
+  vi.unstubAllEnvs()
 })
 
 /** The url and init of the first fetch call. */
@@ -84,8 +82,8 @@ describe('api requests', () => {
     await expect(api.post<string>('learningitems', { title: 't' })).resolves.toBe('new-id')
   })
 
-  it('leaves the key header out when no key is stored', async () => {
-    vi.mocked(getServerApiKey).mockResolvedValue(null)
+  it('leaves the key header out when the build has none (npm run dev)', async () => {
+    vi.stubEnv('VITE_SERVER_API_KEY', '')
     fetchMock.mockResolvedValue(json([]))
 
     await api.get('collections')
