@@ -71,8 +71,10 @@
     <div v-else class="study-container" :class="{ 'with-code': codeOpen }">
       <StudyFlashcard
         v-if="currentItem"
+        ref="flashcard"
         :item="currentItem"
         :flipped="isFlipped"
+        :style="swipeStyle"
         @flip="isFlipped = !isFlipped"
         @rate="rate"
       />
@@ -112,6 +114,7 @@ import { useStudySession } from './study/composables/useStudySession'
 import { useCountdown } from './study/composables/useCountdown'
 import { useCardFactory } from './study/composables/useCardFactory'
 import { useStudyShortcuts } from './study/composables/useStudyShortcuts'
+import { useSwipeNav } from './study/composables/useSwipeNav'
 
 const route = useRoute()
 const { studyViewCollectionIds } = useStudyViewCollection()
@@ -199,6 +202,18 @@ const next = async () => {
 
 // When a card's time runs out, move on to the next one.
 const timer = useCountdown(studyTimerSeconds, next)
+
+// On a touch screen, swipe right for the previous card and left for the next,
+// the same as the header's arrows. The card follows the finger while it moves.
+const flashcard = ref<{ $el: HTMLElement } | null>(null)
+const { offset: swipeOffset } = useSwipeNav(
+  computed(() => flashcard.value?.$el ?? null),
+  { prev, next: () => void next() }
+)
+const swipeStyle = computed(() => ({
+  transform: swipeOffset.value ? `translateX(${swipeOffset.value}px)` : undefined,
+  transition: swipeOffset.value ? 'none' : 'transform 0.2s ease-out',
+}))
 
 const rate = (ease: number) => {
   session.recordAttempt(ease)
