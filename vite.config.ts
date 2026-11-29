@@ -11,6 +11,14 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src')
     }
   },
+  // `npm run dev` serves the app on its own port; send its /api calls to the
+  // local backend (LearningApp-backend, `dotnet run` → http://localhost:5000),
+  // so the app always calls its own origin, as it does in production.
+  server: {
+    proxy: {
+      '/api': 'http://localhost:5000'
+    }
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
