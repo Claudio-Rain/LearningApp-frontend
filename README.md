@@ -1,6 +1,6 @@
 # Learning App — Frontend
 
-A spaced-repetition learning app built with Vue 3, Vuetify, and IndexedDB (synced to Firebase).
+A spaced-repetition learning app built with Vue 3, Vuetify, and IndexedDB (synced to its own API: LearningApp-backend, ASP.NET + Postgres).
 
 ---
 
@@ -78,7 +78,7 @@ These are the only hard constraints baked into the system prompt:
 1. **Destructive operations require confirmation** — before any delete or bulk overwrite, Claude lists exactly what will be affected and waits for the user to approve
 2. **Batch cap** — max 20 items created or modified in a single turn without confirmation
 3. **Transparency** — Claude always describes what it's about to do before doing it
-4. **No sync internals** — Claude never manipulates `syncStatus` or Firebase directly
+4. **No sync internals** — Claude never manipulates `syncStatus` or the server directly
 
 ---
 

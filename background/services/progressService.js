@@ -68,7 +68,7 @@ export async function recordAttempt(itemId, buttonIndex) {
 }
 
 // Records a rating from the content widget. Only the *local* writes are awaited
-// so the widget can advance to the next card immediately; the Firebase push runs
+// so the widget can advance to the next card immediately; the push to the server runs
 // in the background (the next-card lookup reads local data, not the remote).
 export async function recordContentRating(itemId, easeScore) {
   const now = formatISO(new Date());
@@ -108,7 +108,7 @@ export async function recordContentRating(itemId, easeScore) {
       });
     }
 
-    // Push to Firebase without blocking the next-card render.
+    // Push to the server without blocking the next-card render.
     syncCardProgress().catch(err =>
       console.warn('[background] recordContentRating: background card progress sync failed:', err));
     syncAttemptLogs().catch(err =>

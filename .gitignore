@@ -17,8 +17,6 @@ dist-ssr
 .env.*
 !.env.example
 
-# Firebase CLI deploy cache
-.firebase/
 
 # Editor directories and files
 .vscode/*
