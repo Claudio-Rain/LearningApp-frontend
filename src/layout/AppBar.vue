@@ -75,7 +75,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useDisplay } from 'vuetify'
 import { useRouter, useRoute } from 'vue-router'
-import { getAllAttemptLogs, getCollections, getLearningItems } from '../database'
+import { getAllAttemptLogs, getCollections, getLearningItem } from '../database'
 import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollection'
 import { useAppTheme } from '@/shared/composables/useAppTheme'
 
@@ -114,12 +114,13 @@ onMounted(async () => {
 
   if (logs.length > 0) {
     const latestLog = logs.reduce((a, b) => (a.created_at > b.created_at ? a : b))
-    for (const col of collections) {
-      const items = await getLearningItems(col.id!)
-      if (items.some(i => i.id === latestLog.learning_item_id)) {
-        fallbackCollectionId.value = col.id!
-        return
-      }
+    // One keyed read. This used to read every item of every collection, one
+    // collection at a time: ~90 ms of blocked page per collection, for up to
+    // half a minute after opening the app (plot sliders stuttered meanwhile).
+    const item = await getLearningItem(latestLog.learning_item_id)
+    if (item && collections.some(c => c.id === item.collectionId)) {
+      fallbackCollectionId.value = item.collectionId
+      return
     }
   }
 

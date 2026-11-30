@@ -51,6 +51,7 @@ export {
   getCategories,
   updateCategory,
   getCollections,
+  getLearningItem,
   getLearningItems,
   getAllLearningItems,
   updateCollection,

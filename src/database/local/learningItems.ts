@@ -9,6 +9,12 @@ export async function getLearningItems(collectionId: string): Promise<LearningIt
   return all.filter(item => item.collectionId === collectionId)
 }
 
+/** One item by id: a single keyed read, not a scan of the whole store. */
+export async function getLearningItem(id: string): Promise<LearningItem | undefined> {
+  const db = await dbPromise
+  return db.get(LEARNING_ITEMS_STORE, id)
+}
+
 export async function getAllLearningItems(): Promise<LearningItem[]> {
   return (await dbPromise).getAll(LEARNING_ITEMS_STORE)
 }
