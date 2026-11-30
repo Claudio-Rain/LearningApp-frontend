@@ -199,6 +199,19 @@ describe('fillValues', () => {
     expect(textsAt(0)).not.toContain('θ')
   })
 
+  it('colours {=±expr} by sign only when asked', () => {
+    expect(fillValues('{=±v}', { v: 2 }, true)).toBe('\\textcolor{#43A047}{2.00}')
+    expect(fillValues('{=±v}', { v: -2 }, true)).toBe('\\textcolor{#E53935}{-2.00}')
+    expect(fillValues('{=±v}', { v: -2 })).toBe('-2.00')
+  })
+
+  it('draws a segment dashed and without a head', () => {
+    const built = buildPlot(parsePlotSpec('segment: 2, 1')!, 760, 460)
+    const lines = 'options' in built ? (built.options.data ?? []).filter((d) => (d as { graphType?: string }).graphType === 'polyline') : []
+    expect(lines).toHaveLength(1)
+    expect((lines[0] as { attr: Record<string, string> }).attr['stroke-dasharray']).toBe('6 4')
+  })
+
   it('fills vector labels in the drawn plot', () => {
     const spec = parsePlotSpec('vector: 2*cos(t), 0 "shadow {=2*cos(t)}"\nslider: t = 0, 0..3')!
     const built = buildPlot(spec, 760, 460)

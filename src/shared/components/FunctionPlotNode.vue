@@ -103,6 +103,20 @@
       </button>
 
       <div class="fplot__tools">
+        <!-- 3D: jump to a view along an axis. From above, a vector along z
+             is the ⊙ of "out of the screen". -->
+        <template v-if="space && shapes3d.length">
+          <button
+            v-for="v in PRESET_VIEWS"
+            :key="v.name"
+            type="button"
+            class="fplot__tool fplot__tool--text"
+            :title="v.title"
+            @click.stop="presetView(v)"
+          >
+            {{ v.name }}
+          </button>
+        </template>
         <!-- Shown whenever the view was moved, even after leaving explore mode,
              so a stray zoom can always be undone. -->
         <button v-if="viewMoved" type="button" class="fplot__tool fplot__tool--text" title="Back to the original view" @click="draw">
@@ -142,8 +156,22 @@
           :max="p.max"
           :step="stepOf(p)"
           :value="valueOf(p)"
-          @input="setValue(p.name, $event)"
+          @input="setValue(p, $event)"
         />
+        <!-- Values worth stopping at: ticks under the track, click one to jump there. -->
+        <span v-if="p.marks?.length" class="fplot__marks">
+          <button
+            v-for="m in p.marks"
+            :key="m"
+            type="button"
+            class="fplot__mark"
+            :class="{ 'fplot__mark--on': Math.abs(valueOf(p) - m) < 1e-9 }"
+            :style="{ left: markLeft(p, m) }"
+            @click.prevent="values[p.name] = m"
+          >
+            {{ formatMark(m) }}{{ sliderLabel(p).unit.trim() === '°' ? '°' : '' }}
+          </button>
+        </span>
       </label>
       <button
         v-if="slidersMoved"
@@ -219,7 +247,9 @@
         A third component (<code>vector: 3, 1, 2</code>, <code>point: 1, 0, 2 "A"</code>) makes it a 3D plot you can
         rotate; there <code>polygon: 0,0,0; 3,1,0; 4,3,0; 1,2,0</code> shades a face and
         <code>view: 35, 20</code> sets the camera (azimuth, elevation in degrees). <code>arc: 0, t "θ"</code> marks the angle from 0 to t (radians) at the origin, or
-        elsewhere with <code>at 2, 0</code>. <code>{=6*cos(t)}</code> in the
+        elsewhere with <code>at 2, 0</code>. <code>segment: …</code> is written like a vector and drawn dashed with
+        no head. <code>slider: t = 60, 0..180 marks 0, 90, 180</code> adds ticks it snaps to.
+        <code>{=±expr}</code> colours a live value by its sign. <code>{=6*cos(t)}</code> in the
         title or a label shows that value live as the sliders move.
       </p>
       <div class="fplot__actions">
@@ -423,9 +453,21 @@ const formatValue = (v: number, p: PlotParam) => {
   return v.toFixed(Math.min(decimals, 4))
 }
 
-function setValue(name: string, event: Event) {
-  values[name] = Number((event.target as HTMLInputElement).value)
+// Within this share of the range, a drag snaps onto a mark: landing on
+// exactly 90° by hand is otherwise a matter of luck.
+const SNAP = 0.025
+
+function setValue(p: PlotParam, event: Event) {
+  const v = Number((event.target as HTMLInputElement).value)
+  const near = (p.marks ?? []).find(m => Math.abs(m - v) <= (p.max - p.min) * SNAP)
+  values[p.name] = near ?? v
 }
+
+// The native thumb is about 16px wide and its centre travels 8px in from
+// each end, so a mark sits at the same inset.
+const markLeft = (p: PlotParam, m: number) => `calc(8px + (100% - 16px) * ${(m - p.min) / (p.max - p.min)})`
+
+const formatMark = (m: number) => String(Math.round(m * 100) / 100)
 
 /**
  * A slider label split into a name and a unit: a trailing "(unit)" is the
@@ -444,7 +486,7 @@ const sliderLabel = (p: PlotParam) => {
 }
 
 /** A title or label with its {=expression} parts at the sliders' current values. */
-const live = (text: string) => fillValues(text, scopeFor(shown.value, { ...values }))
+const live = (text: string) => fillValues(text, scopeFor(shown.value, { ...values }), true)
 
 const slidersMoved = computed(() => params.value.some(p => valueOf(p) !== p.value))
 
@@ -539,6 +581,21 @@ function rotate(event: PointerEvent) {
 
 function stopRotate() {
   dragFrom = null
+}
+
+// Views along the axes. Top: x right, y up. Front: x right, z up. Side: y right, z up.
+const PRESET_VIEWS = [
+  { name: 'Top', title: 'Look down the z-axis', azimuth: -90, elevation: 90 },
+  { name: 'Front', title: 'Look along the y-axis', azimuth: -90, elevation: 0 },
+  { name: 'Side', title: 'Look along the x-axis', azimuth: 0, elevation: 0 },
+] as const
+
+function presetView(v: (typeof PRESET_VIEWS)[number]) {
+  const view = { azimuth: v.azimuth, elevation: v.elevation }
+  Object.assign(view3d, view)
+  // Refit: a box that fitted the slanted view may not fit this one.
+  frame3d.value = fitFrame(shown.value, size3d.w, size3d.h, view)
+  viewMoved.value = true
 }
 
 function draw() {
@@ -823,6 +880,42 @@ onBeforeUnmount(() => {
 
   &__slider-label {
     color: rgba(var(--v-theme-on-surface), 0.85);
+  }
+
+  &__marks {
+    position: relative;
+    display: block;
+    height: 18px;
+  }
+
+  &__mark {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    padding: 0 3px;
+    border: 0;
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.55);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    // A tick up to the track.
+    &::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: -4px;
+      width: 1px;
+      height: 5px;
+      background: currentColor;
+    }
+
+    &:hover,
+    &--on {
+      color: rgb(var(--v-theme-primary));
+      font-weight: 600;
+    }
   }
 
   &__slider-reset {

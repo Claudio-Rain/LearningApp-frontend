@@ -264,6 +264,20 @@ describe('3D plots', () => {
   })
 })
 
+describe('slider marks and segments', () => {
+  it('reads marks inside the range, sorted, and round-trips', () => {
+    const text = 'vector: 3, 0 "a"\nsegment: 0, -2 from 1, 2 "ray"\nslider: t = 60, 0..180 marks 0, 90, 180 "θ (°)"'
+    const spec = parsePlotSpec(text)!
+    expect(spec.params).toEqual([{ name: 't', value: 60, min: 0, max: 180, marks: [0, 90, 180], label: 'θ (°)' }])
+    expect(spec.vectors![1]).toEqual({ x: '0', y: '-2', fromX: '1', fromY: '2', dashed: true, label: 'ray' })
+    expect(plotSpecToText(spec)).toBe(text)
+  })
+
+  it('drops marks outside the range', () => {
+    expect(parsePlotSpec('x\nslider: a = 1, 0..2 marks 3, 1, -1')!.params![0]!.marks).toEqual([1])
+  })
+})
+
 describe('angle arcs', () => {
   it('reads an arc around the origin or a point, and round-trips', () => {
     const text = 'vector: 3, 0 "a"\narc: 0, t*pi/180 "θ"\narc: 0, pi/2 at 2, 0\nslider: t = 60, 0..180 "θ (°)"'

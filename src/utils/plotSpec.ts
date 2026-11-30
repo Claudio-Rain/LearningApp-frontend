@@ -88,6 +88,8 @@ export interface PlotParam {
   value: number
   min: number
   max: number
+  /** Values worth stopping at (0°, 90°…): ticks under the slider, which snaps to them. */
+  marks?: number[]
   label?: string
 }
 
@@ -103,6 +105,8 @@ export interface PlotVector {
   fromX?: string
   fromY?: string
   fromZ?: string
+  /** A helper line: dashed, no arrowhead ("segment:" in the text form). */
+  dashed?: boolean
   label?: string
 }
 
@@ -330,14 +334,30 @@ const RESERVED_NAMES = new Set([
 
 /** "a = 1, -3..3 "label"" as a parameter, or null when it doesn't read as one. */
 const parseSlider = (text: string): PlotParam | null => {
-  const [body, label] = splitLabel(text)
-  const s = SLIDER_BODY.exec(body)
+  const [withMarks, label] = splitLabel(text)
+  const [body, marksText] = withMarks.split(SLIDER_MARKS)
+  const s = SLIDER_BODY.exec(body ?? '')
   if (!s || RESERVED_NAMES.has(s[1]!.toLowerCase())) return null
   const value = parseNumber(s[2]!)
   const range = parseRange(s[3]!)
   if (value === null || !range) return null
   const start = Math.min(range[1], Math.max(range[0], value))
-  return { name: s[1]!, value: start, min: range[0], max: range[1], ...(label && { label }) }
+  const marks = parseMarks(marksText, range)
+  return { name: s[1]!, value: start, min: range[0], max: range[1], ...(marks && { marks }), ...(label && { label }) }
+}
+
+// "slider: t = 60, 0..180 marks 0, 90, 180": values worth stopping at.
+const SLIDER_MARKS = /\s+(?:marks|marcas)\s+/i
+
+/** The marks inside the range, sorted; null when there are none. */
+const parseMarks = (text: string | undefined, [lo, hi]: [number, number]): number[] | null => {
+  if (!text) return null
+  const marks = text
+    .split(',')
+    .map(parseNumber)
+    .filter((n): n is number => n !== null && n >= lo && n <= hi)
+    .sort((a, b) => a - b)
+  return marks.length ? [...new Set(marks)] : null
 }
 
 const applySlider = (spec: PlotSpec, line: string): boolean => {
@@ -395,7 +415,9 @@ const applyMark = (spec: PlotSpec, line: string): boolean => {
   return true
 }
 
-const VECTOR_SETTING = /^(vector|vec)\s*[:=]\s*(.+)$/i
+// A segment is written like a vector but drawn dashed with no head: a helper
+// line (a light ray, the copies that close a parallelogram), not a vector.
+const VECTOR_SETTING = /^(vector|vec|segment|segmento)\s*[:=]\s*(.+)$/i
 const VECTOR_FROM = /\s+(?:from|desde)\s+/i
 
 /** Split on commas outside parentheses, so "max(a, b), 2" is two parts. */
@@ -444,7 +466,11 @@ const applyVector = (spec: PlotSpec, line: string): boolean => {
   const tip = parseComponents(tipText ?? '')
   const from = fromText === undefined ? null : parseComponents(fromText)
   const vectors = (spec.vectors ??= [])
-  if (tip && (fromText === undefined || from) && vectors.length < MAX_VECTORS) vectors.push(vectorOf(tip, from, label))
+  if (tip && (fromText === undefined || from) && vectors.length < MAX_VECTORS) {
+    const v = vectorOf(tip, from, label)
+    if (/^(segment|segmento)$/i.test(m[1]!)) v.dashed = true
+    vectors.push(v)
+  }
   if (!vectors.length) delete spec.vectors
   return true
 }
@@ -583,7 +609,10 @@ export const markLines = (spec: Pick<PlotSpec, 'points' | 'lines'>): string[] =>
 /** The slider lines of a spec, one per parameter. */
 export const sliderLines = (spec: Pick<PlotSpec, 'params'>): string[] =>
   (spec.params ?? []).map(
-    p => `slider: ${p.name} = ${formatNumber(p.value)}, ${formatNumber(p.min)}..${formatNumber(p.max)}${quote(p.label)}`
+    p => {
+      const marks = p.marks?.length ? ` marks ${p.marks.map(formatNumber).join(', ')}` : ''
+      return `slider: ${p.name} = ${formatNumber(p.value)}, ${formatNumber(p.min)}..${formatNumber(p.max)}${marks}${quote(p.label)}`
+    }
   )
 
 /** The vector lines of a spec, one per arrow. */
@@ -592,7 +621,7 @@ export const vectorLines = (spec: Pick<PlotSpec, 'vectors'>): string[] =>
     const fromZ = v.fromZ === undefined ? '' : `, ${v.fromZ}`
     const from = v.fromX !== undefined && v.fromY !== undefined ? ` from ${v.fromX}, ${v.fromY}${fromZ}` : ''
     const z = v.z === undefined ? '' : `, ${v.z}`
-    return `vector: ${v.x}, ${v.y}${z}${from}${quote(v.label)}`
+    return `${v.dashed ? 'segment' : 'vector'}: ${v.x}, ${v.y}${z}${from}${quote(v.label)}`
   })
 
 /** The arc, polygon and view lines of a spec. */

@@ -17,7 +17,9 @@ import {
   ARC_PX,
   COLORS,
   FONT_PX,
+  RIGHT_ANGLE_SIDE,
   arcAngles,
+  isRightAngle,
   fillValues,
   scopeFor,
   textWidth,
@@ -109,6 +111,8 @@ interface Arrow3 {
   to: Vec3
   label: string
   color: string
+  /** A helper line: dashed, no head, no drop line. */
+  dashed: boolean
 }
 
 interface Content {
@@ -136,7 +140,8 @@ const contentOf = (spec: PlotSpec, scope: Scope): Content | { error: string } =>
       from,
       to: add(from, d),
       label: fillValues(v.label ?? '', scope),
-      color: COLORS[i % COLORS.length]!
+      color: COLORS[i % COLORS.length]!,
+      dashed: !!v.dashed
     })
   }
   return {
@@ -309,6 +314,8 @@ class Painter {
     this.height = height
     this.frame = frame
     this.axes = cameraAxes(view)
+    // The view buttons (Top, Front, Side, Edit…) float over the top-right corner.
+    this.taken.push({ x1: width - 240, y1: -10, x2: width + 10, y2: 38 })
   }
 
   project(p: Vec3): Projected {
@@ -491,7 +498,12 @@ const drawArrowBody = (
 const drawArrow = (pt: Painter, a: Arrow3) => {
   if (norm(sub(a.to, a.from)) < 1e-12) return
   const [p0, p1] = [pt.project(a.from), pt.project(a.to)]
-  const [ux, uy] = drawArrowBody(pt, p0, p1, a.color)
+  let [ux, uy] = [0, -1]
+  if (a.dashed) {
+    pt.flatLine(p0, p1, a.color, 1.75, 1, '6 4')
+    const len = Math.hypot(p1.x - p0.x, p1.y - p0.y)
+    if (len > 1) [ux, uy] = [(p1.x - p0.x) / len, (p1.y - p0.y) / len]
+  } else [ux, uy] = drawArrowBody(pt, p0, p1, a.color)
   if (!a.label) return
   const [tx, ty] = [p1.x + ux * 9, p1.y + uy * 9]
   const anchor = ux >= 0 ? 'start' : 'end'
@@ -549,7 +561,18 @@ const drawArc = (pt: Painter, arc: PlotArc, scope: Scope, scale: number) => {
   const r = (ARC_PX * 1.3) / scale
   const at = (a: number, radius: number) =>
     pt.project([cx + radius * Math.cos(a), cy + radius * Math.sin(a), 0])
-  const steps = Math.max(8, Math.ceil(Math.abs(a1 - a0) * 20))
+  if (isRightAngle(a0, a1)) {
+    // The textbook square instead of an arc.
+    const side = r * RIGHT_ANGLE_SIDE
+    const corner = pt.project([
+      cx + side * (Math.cos(a0) + Math.cos(a1)),
+      cy + side * (Math.sin(a0) + Math.sin(a1)),
+      0
+    ])
+    pt.flatLine(at(a0, side), corner, ARC_COLOR, 1.75)
+    pt.flatLine(corner, at(a1, side), ARC_COLOR, 1.75)
+  }
+  const steps = isRightAngle(a0, a1) ? 0 : Math.max(8, Math.ceil(Math.abs(a1 - a0) * 20))
   for (let k = 0; k < steps; k++) {
     const [p, q] = [at(a0 + ((a1 - a0) * k) / steps, r), at(a0 + ((a1 - a0) * (k + 1)) / steps, r)]
     pt.flatLine(p, q, ARC_COLOR, 1.75)
@@ -600,7 +623,7 @@ export const buildScene3D = (
   for (const f of faces) pt.polygon(f.projected, f.color, 0.2, 0.7)
 
   drawAxes(pt, extent)
-  for (const a of content.arrows) drawDrop(pt, a.to, a.color)
+  for (const a of content.arrows) if (!a.dashed) drawDrop(pt, a.to, a.color)
   for (const p of content.points) drawDrop(pt, p.at, POINT_COLOR)
 
   const depthOf = (a: Arrow3) => meanDepth([pt.project(a.from), pt.project(a.to)])

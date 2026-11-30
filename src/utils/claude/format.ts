@@ -48,7 +48,14 @@ const PLOT_GUIDE =
   `{=2*cos(t*pi/180)}={=6*cos(t*pi/180)}$". Prefer one plot where the reader moves the vectors and ` +
   `reads the value over a separate graph of the value against the angle. Mark the angle itself ` +
   `with "arc: 0, t*pi/180 \\"θ\\"" (from one angle to another, in radians, around the origin; ` +
-  `"arc: 0, t*pi/180 at 2, 0 \\"θ\\"" around another corner; in 3D it lies on the xy-plane).\n` +
+  `"arc: 0, t*pi/180 at 2, 0 \\"θ\\"" around another corner; in 3D it lies on the xy-plane; a ` +
+  `right angle is drawn as the textbook square). Give angle sliders the values worth stopping ` +
+  `at: "slider: t = 60, 0..180 marks 0, 90, 180 \\"θ (°)\\"" (ticks the slider snaps to). When ` +
+  `the sign of a value is the point (a dot product, work), write it "{=±expression}" inside $…$ ` +
+  `so it shows green when positive and red when negative.\n` +
+  `- Helper lines that are not vectors (a light ray, a perpendicular drop, the copies that ` +
+  `close a parallelogram) use "segment:" with the same syntax as "vector:": drawn dashed, with ` +
+  `no arrowhead, so the reader can tell them from real vectors.\n` +
   `- VECTORS (physics, linear algebra): "vector: 3, 1 \\"a\\"" draws an arrow from the origin with ` +
   `those components; "vector: 1, 2 from 3, 1 \\"b\\"" starts it at (3, 1), for tip-to-tail sums, ` +
   `parallelograms, projections or a force applied at a point. Components may use sliders, e.g. ` +

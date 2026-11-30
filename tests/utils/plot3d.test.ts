@@ -90,6 +90,19 @@ describe('buildScene3D', () => {
     expect(texts(shapes)).toContain('θ')
   })
 
+  it('draws a right angle as a square: two strokes instead of an arc', () => {
+    const grey = (text: string) =>
+      sceneOf(text).filter((s) => s.kind === 'line' && s.color === '#B0BEC5')
+    expect(grey('vector: 2, 0, 0\narc: 0, pi/2')).toHaveLength(2)
+    expect(grey('vector: 2, 0, 0\narc: 0, 1').length).toBeGreaterThan(2)
+  })
+
+  it('draws a segment dashed, with no drop line', () => {
+    const shapes = sceneOf('segment: 1, 1, 2')
+    expect(shapes.filter((s) => s.kind === 'line' && s.dash === '6 4')).toHaveLength(1)
+    expect(shapes.filter((s) => s.kind === 'line' && s.dash === '4 3')).toHaveLength(0)
+  })
+
   it('reports a bad component instead of throwing', () => {
     const spec = parsePlotSpec('vector: 3 +, 1, 0')!
     const scene = buildScene3D(spec, W, H, DEFAULT_VIEW, { target: [0, 0, 0], scale: 40 })

@@ -266,6 +266,7 @@ interface Arrow {
   tx: number
   ty: number
   label: string
+  dashed: boolean
 }
 
 /** Every expression a vector uses, in a fixed order (for the syntax check). */
@@ -286,23 +287,42 @@ const liveNumber = (v: number): string => {
  * Each {=expression} in a title or label, replaced by its value at the
  * sliders' current positions: "a · b = {=6*cos(t*pi/180)}" reads
  * "a · b = 3.00" and changes as θ is dragged. ("{=" can't clash with LaTeX,
- * whose braces never open with "=".)
+ * whose braces never open with "=".) With `colored`, for the title and
+ * legend, "{=±expr}" is wrapped in \textcolor: green above zero, red below.
  */
-export const fillValues = (text: string, scope: Scope): string =>
-  text.replace(/\{=([^{}]+)\}/g, (_, expr: string) => {
+export const fillValues = (text: string, scope: Scope, colored = false): string =>
+  text.replace(/\{=(±?)([^{}]+)\}/g, (_, signed: string, expr: string) => {
+    let v: number
     try {
-      return liveNumber(valueOf(expr, scope))
+      v = valueOf(expr, scope)
     } catch {
       return '?'
     }
+    const n = liveNumber(v)
+    // {=±expr} inside $…$ is coloured by its sign: the sign is often the point.
+    if (!signed || !colored || n === '?') return n
+    return `\\textcolor{${signColor(v)}}{${n}}`
   })
+
+export const POSITIVE_COLOR = '#43A047'
+export const NEGATIVE_COLOR = '#E53935'
+const ZERO_COLOR = '#90A4AE'
+
+const signColor = (v: number) => (Math.abs(v) < 0.005 ? ZERO_COLOR : v > 0 ? POSITIVE_COLOR : NEGATIVE_COLOR)
 
 const arrowsAt = (vectors: PlotVector[], scope: Scope): Arrow[] =>
   vectors.map(v => {
     const from = v.fromX !== undefined && v.fromY !== undefined
     const ox = from ? valueOf(v.fromX!, scope) : 0
     const oy = from ? valueOf(v.fromY!, scope) : 0
-    return { ox, oy, tx: ox + valueOf(v.x, scope), ty: oy + valueOf(v.y, scope), label: fillValues(v.label ?? '', scope) }
+    return {
+      ox,
+      oy,
+      tx: ox + valueOf(v.x, scope),
+      ty: oy + valueOf(v.y, scope),
+      label: fillValues(v.label ?? '', scope),
+      dashed: !!v.dashed,
+    }
   })
 
 /**
@@ -332,14 +352,14 @@ const HEAD_ANGLE = Math.PI / 7
 const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: number): FunctionPlotDatum[] =>
   arrows.flatMap((a, i) => {
     const color = COLORS[(firstColor + i) % COLORS.length]!
-    const line = (points: number[][]): FunctionPlotDatum =>
+    const line = (points: number[][], extra: Record<string, string> = {}): FunctionPlotDatum =>
       ({
         fnType: 'points',
         graphType: 'polyline',
         points,
         color,
         skipTip: true,
-        attr: { 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+        attr: { 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra },
       }) as FunctionPlotDatum
     const [p0x, p0y, p1x, p1y] = [s.px(a.ox), s.py(a.oy), s.px(a.tx), s.py(a.ty)]
     const length = Math.hypot(p1x - p0x, p1y - p0y)
@@ -351,7 +371,10 @@ const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: numbe
       const [c, sn] = [Math.cos(HEAD_ANGLE), sign * Math.sin(HEAD_ANGLE)]
       return [s.vx(p1x - head * (ux * c - uy * sn)), s.vy(p1y - head * (ux * sn + uy * c))]
     }
-    const data = [line([[a.ox, a.oy], [a.tx, a.ty]]), line([wing(1), [a.tx, a.ty], wing(-1)])]
+    // A segment is a helper line: thinner, dashed, no head.
+    const data = a.dashed
+      ? [line([[a.ox, a.oy], [a.tx, a.ty]], { 'stroke-width': '1.75', 'stroke-dasharray': '6 4', 'stroke-linecap': 'butt' })]
+      : [line([[a.ox, a.oy], [a.tx, a.ty]]), line([wing(1), [a.tx, a.ty], wing(-1)])]
 
     placer.reserve({ x1: p1x - 6, y1: p1y - 6, x2: p1x + 6, y2: p1y + 6 })
     if (a.label) {
@@ -375,6 +398,12 @@ const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: numbe
 export const ARC_PX = 30
 const ARC_LABEL_GAP = 12
 
+/** How far the corner square reaches, as a share of the arc's radius. */
+export const RIGHT_ANGLE_SIDE = 0.55
+
+/** Whether an arc spans a right angle (within a quarter of a degree). */
+export const isRightAngle = (a0: number, a1: number) => Math.abs(Math.abs(a1 - a0) - Math.PI / 2) < Math.PI / 720
+
 /** The angles an arc spans at the sliders' values, or null when it can't be drawn. */
 export const arcAngles = (arc: PlotArc, scope: Scope): [number, number] | null => {
   try {
@@ -395,7 +424,11 @@ const arcData = (spec: PlotSpec, s: Scales, placer: Placer, scope: Scope): Funct
     const steps = Math.max(8, Math.ceil(Math.abs(a1 - a0) * 20))
     // Screen y grows downwards, so the angle turns the other way in pixels.
     const at = (a: number, r: number) => [s.vx(cx + r * Math.cos(a)), s.vy(cy - r * Math.sin(a))]
-    const points = Array.from({ length: steps + 1 }, (_, k) => at(a0 + ((a1 - a0) * k) / steps, ARC_PX))
+    // A right angle gets the textbook square instead of an arc.
+    const square = ARC_PX * RIGHT_ANGLE_SIDE
+    const points = isRightAngle(a0, a1)
+      ? [at(a0, square), [s.vx(cx + square * (Math.cos(a0) + Math.cos(a1))), s.vy(cy - square * (Math.sin(a0) + Math.sin(a1)))], at(a1, square)]
+      : Array.from({ length: steps + 1 }, (_, k) => at(a0 + ((a1 - a0) * k) / steps, ARC_PX))
     const data: FunctionPlotDatum[] = [
       {
         fnType: 'points',
