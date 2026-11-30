@@ -321,6 +321,7 @@ onBeforeUnmount(stopDrag)
 
 const rowProps = ({ item, index }: { item: LearningItem; index: number }) => ({
   'data-index': index,
+  'data-item-id': item.id,
   class: [
     props.selectedId && props.selectedId === item.id ? 'selected-row' : '',
     item.id === dragId.value ? 'dragged-row' : '',
@@ -334,6 +335,18 @@ const rowProps = ({ item, index }: { item: LearningItem; index: number }) => ({
 // over the page. Touch screens get no tooltips, and a click remounts them all
 // closed (the same trick as after a drop).
 const noHover = isTouchScreen
+
+// --- keyboard / swipe navigation (used by CollectionItemView) ----------------
+// The ids in the order the rows are shown right now: after filters and any
+// column sort, so "next" is always the row below.
+const visibleIds = (): string[] =>
+  [...document.querySelectorAll<HTMLElement>('.item-table tr[data-item-id]')].map(tr => tr.dataset.itemId!)
+
+/** Keep the selected row on screen after moving to it with a key. */
+const revealSelected = () =>
+  nextTick(() => document.querySelector('.item-table tr.selected-row')?.scrollIntoView({ block: 'nearest' }))
+
+defineExpose({ visibleIds, revealSelected })
 
 const onRowClick = (_event: unknown, { item }: { item: LearningItem }) => {
   // Lifting the finger at the end of a drag also lands as a click; it mustn't

@@ -121,6 +121,23 @@ export const collectionRows = (
 }
 
 /** Dropped before or after a collection (same level), or inside it (at the end). */
+/**
+ * The collections to move through with "next / previous collection": the same
+ * category as `currentId` (its top-level collection's chip), in list order
+ * (tree order, nothing collapsed), skipping collections with no items of their own.
+ * The current one is always kept, so its place in the sequence is known.
+ */
+export const readingSequence = (all: Collection[], currentId: string): string[] => {
+  const parents = parentsOf(all)
+  let top = currentId
+  while (parents.has(top)) top = parents.get(top)!
+  const category = all.find(c => c.id === top)?.categoryId
+  const shown = filterCollections(all, category ?? 'none')
+  return collectionRows(shown, all, new Set())
+    .filter(r => r.id === currentId || r.numberOfItems > 0)
+    .map(r => r.id!)
+}
+
 export type DropPosition = 'before' | 'after' | 'inside'
 
 /** The level a drop lands in: the target itself for 'inside', else the target's parent. */

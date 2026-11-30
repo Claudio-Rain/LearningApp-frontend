@@ -3,7 +3,10 @@
     <v-main>
       <v-container fluid class="pa-0">
         <AppBar />
-        <router-view />
+        <!-- Keyed by collection: going to another collection (Alt+↓, a swipe) gives a
+             fresh view, while opening items inside one collection keeps it. -->
+        <router-view :key="String($route.params.id ?? $route.name)" />
+        <ShortcutsHelp />
       </v-container>
     </v-main>
   </v-app>
@@ -11,6 +14,7 @@
 
 <script setup lang="ts">
 import AppBar from './layout/AppBar.vue';
+import ShortcutsHelp from './shared/components/ShortcutsHelp.vue';
 </script>
 
 <style>

@@ -5,8 +5,9 @@
     <!-- Left panel — item list, resizable (width set inline) -->
     <div
       v-show="!narrow || !showDetail"
+      ref="listPane"
       class="split-left"
-      :style="narrow ? undefined : { width: leftWidth + 'px', minWidth: leftWidth + 'px' }"
+      :style="narrow ? swipeStyle(listOffset) : { width: leftWidth + 'px', minWidth: leftWidth + 'px' }"
     >
       <CollectionItemHeader
         :title="collection?.title"
@@ -21,6 +22,7 @@
       />
 
       <LearningItemTable
+        ref="itemTable"
         :items="learningItems"
         :selected-id="selectedItem?.id"
         @select="selectItem"
@@ -31,11 +33,22 @@
 
     <div v-if="selectedItem && !narrow" class="splitter" :class="{ dragging: isDragging }" @mousedown="startDrag" />
 
-    <div v-if="selectedItem && (!narrow || showDetail)" class="split-right">
+    <div
+      v-if="selectedItem && (!narrow || showDetail)"
+      ref="detailPane"
+      class="split-right"
+      :style="swipeStyle(detailOffset)"
+    >
       <div v-if="narrow" class="detail-back">
         <v-btn variant="text" size="large" prepend-icon="mdi-arrow-left" class="detail-back-btn" @click="closeDetail">
           {{ collection?.title ?? 'Back' }}
         </v-btn>
+        <!-- Swiping does the same; the buttons show it can be done. -->
+        <div v-if="position" class="detail-steps">
+          <v-btn icon="mdi-chevron-left" variant="text" :disabled="position.index === 1" title="Previous" @click="goItem(-1)" />
+          <span class="detail-steps__count">{{ position.index }} / {{ position.total }}</span>
+          <v-btn icon="mdi-chevron-right" variant="text" :disabled="position.index === position.total" title="Next" @click="goItem(1)" />
+        </div>
       </div>
       <LearningItemPanel
         :item="selectedItem"
@@ -61,7 +74,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useItemNavigation } from './collectionItem/composables/useItemNavigation'
+import { SWIPE_IGNORE_LIST, useSwipeNav } from './study/composables/useSwipeNav'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import LearningItemPanel from '@/shared/components/LearningItemPanel.vue'
@@ -118,6 +133,37 @@ const handleDeleteLearningItem = async (item: LearningItem) => {
   await collectionItems.deleteItems([item.id!])
 }
 
+// --- keyboard and swipe navigation ---------------------------------------
+const itemTable = ref<InstanceType<typeof LearningItemTable> | null>(null)
+const listPane = ref<HTMLElement | null>(null)
+const detailPane = ref<HTMLElement | null>(null)
+
+const { goItem, goCollection, position } = useItemNavigation({
+  table: itemTable,
+  items: learningItems,
+  selected: selectedItem,
+  collections: allCollections,
+  collectionId,
+  select: selectItem,
+  openCollection: id => router.push({ name: 'collectionView', params: { id } }),
+  back: () => {
+    if (!narrow.value || !showDetail.value) return false
+    closeDetail()
+    return true
+  },
+})
+
+// Swipe the open item to turn to the next / previous one (like the study cards),
+// and swipe the list (phone) to go to the next / previous collection.
+const { offset: detailOffset } = useSwipeNav(detailPane, { prev: () => goItem(-1), next: () => goItem(1) })
+const { offset: listOffset } = useSwipeNav(
+  listPane,
+  { prev: () => goCollection(-1), next: () => goCollection(1) },
+  SWIPE_IGNORE_LIST,
+)
+const swipeStyle = (offset: number) =>
+  offset ? { transform: `translateX(${offset}px)`, transition: 'none' } : undefined
+
 onMounted(() => collectionItems.load(itemId))
 </script>
 
@@ -145,6 +191,28 @@ onMounted(() => collectionItems.load(itemId))
 .detail-back {
   flex-shrink: 0;
   padding: 8px 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.detail-back-btn {
+  flex: 1;
+  min-width: 0;
+}
+.detail-steps {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+.detail-steps__count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+  min-width: 52px;
+  text-align: center;
+}
+.split-left,
+.split-right {
+  transition: transform 0.2s ease;
 }
 
 /* A full-size touch target: it's the only way back to the list. */

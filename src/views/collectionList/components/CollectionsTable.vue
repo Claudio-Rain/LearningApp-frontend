@@ -212,6 +212,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { isTouchScreen } from '@/utils/touch'
+import { isOverlayOpen, isTypingTarget, navAction, stepThrough } from '@/utils/keyboardNav'
 import type { Category, Collection } from '@/database/types'
 import { parentsOf, withSubCollections } from '@/utils/subCollections'
 import { knownShare, sumTierCounts, tierSummary, totalOf, type TierCounts } from '@/utils/collectionProgress'
@@ -668,8 +669,54 @@ const onRowClick = (_: Event, { item }: { item: CollectionRow }) => {
   emit('open', item.id!)
 }
 
+// --- Keyboard ----------------------------------------------------------------
+// ↓/J ↑/K move a highlighted row, → opens a collapsed collection (or steps into
+// it), ← closes it (or steps out to its parent), Enter opens, S studies.
+const cursorId = ref<string | null>(null)
+
+const moveCursor = (id: string | null | undefined) => {
+  if (!id) return
+  cursorId.value = id
+  nextTick(() => document.querySelector(`.collections-table tr[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' }))
+}
+
+const onTableKeydown = (e: KeyboardEvent) => {
+  if (isOverlayOpen() || isTypingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+  const list = rows.value
+  if (!list.length) return
+  const at = list.findIndex(r => r.id === cursorId.value)
+  const row = at >= 0 ? list[at] : undefined
+  const action = navAction(e)
+  const handled = (() => {
+    if (action === 'next' || action === 'prev') {
+      moveCursor(stepThrough(list.map(r => r.id!), cursorId.value ?? undefined, action === 'next' ? 1 : -1))
+      return true
+    }
+    if (!row) return false
+    switch (e.key) {
+      case 'ArrowRight':
+        if (row.childCount && collapsed.value.has(row.id!)) setCollapsed(row.id!, false)
+        else if (row.childCount) moveCursor(list[at + 1]?.id)
+        return true
+      case 'ArrowLeft': {
+        if (row.childCount && !collapsed.value.has(row.id!)) setCollapsed(row.id!, true)
+        else moveCursor(parentsOf(props.allCollections).get(row.id!))
+        return true
+      }
+      case 'Enter': emit('open', row.id!); return true
+      case 's': case 'S': emit('study', row.id!); return true
+      default: return false
+    }
+  })()
+  if (handled) e.preventDefault()
+}
+
+window.addEventListener('keydown', onTableKeydown)
+onBeforeUnmount(() => window.removeEventListener('keydown', onTableKeydown))
+
 const rowProps = ({ item }: { item: CollectionRow }) => ({
   'data-id': item.id,
+  class: item.id === cursorId.value ? 'cursor-row' : '',
   // On a touch screen a long press would start the browser's own drag, which
   // fights the grip; rows move only by the grip there.
   draggable: !isTouchScreen,
@@ -689,6 +736,12 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
 
 .collections-table {
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+
+/* The row the arrow keys are on. */
+.collections-table :deep(tr.cursor-row) {
+  background: rgba(var(--v-theme-primary), 0.14);
+  box-shadow: inset 3px 0 0 rgb(var(--v-theme-primary));
 }
 
 /* Vuetify tables default to 0.875rem; match the item list's 1rem titles. */

@@ -14,13 +14,17 @@ export const SWIPE_MIN_PX = 60
 /** Slowest swipe that still counts; past this it reads as a drag or a read. */
 export const SWIPE_MAX_MS = 800
 
-const IGNORE = [
+/** Things with their own horizontal gesture, or controls: a swipe starting on them is left alone. */
+export const SWIPE_IGNORE_CARD = [
   '.fplot', // plots pan and have sliders
   'pre', '.cm-editor', // code scrolls sideways
   'table', '.tableWrapper', '.katex-display', // wide content scrolls sideways
   'input', 'textarea', 'button', '.v-btn', 'a',
   '[data-no-swipe]',
 ].join(', ')
+
+/** For a list whose rows are table rows: only controls and drag grips are left alone. */
+export const SWIPE_IGNORE_LIST = ['input', 'textarea', 'button', '.v-btn', 'a', '.drag-handle', '[data-no-swipe]'].join(', ')
 
 /** What a finished touch means: a card change, or nothing. */
 export const swipeDirection = (dx: number, dy: number, ms: number): 'prev' | 'next' | null => {
@@ -30,7 +34,11 @@ export const swipeDirection = (dx: number, dy: number, ms: number): 'prev' | 'ne
   return dx > 0 ? 'prev' : 'next'
 }
 
-export function useSwipeNav(target: Ref<HTMLElement | null | undefined>, go: { prev: () => void; next: () => void }) {
+export function useSwipeNav(
+  target: Ref<HTMLElement | null | undefined>,
+  go: { prev: () => void; next: () => void },
+  ignore: string = SWIPE_IGNORE_CARD,
+) {
   /** How far the card is dragged right now, in pixels (0 at rest). */
   const offset = ref(0)
 
@@ -46,7 +54,7 @@ export function useSwipeNav(target: Ref<HTMLElement | null | undefined>, go: { p
 
   const onStart = (e: TouchEvent) => {
     const touch = e.touches[0]
-    if (e.touches.length !== 1 || !touch || (e.target as Element | null)?.closest(IGNORE)) return reset()
+    if (e.touches.length !== 1 || !touch || (e.target as Element | null)?.closest(ignore)) return reset()
     start = { x: touch.clientX, y: touch.clientY, t: Date.now() }
     sideways = null
   }
