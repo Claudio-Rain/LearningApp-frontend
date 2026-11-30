@@ -3,9 +3,23 @@
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title">Collections</h1>
-        <span class="page-count">{{ filtered.length }} of {{ collections.length }}</span>
+        <span v-if="!xs" class="page-count">{{ visible.length }} of {{ collections.length }}</span>
       </div>
-      <div class="header-actions">
+      <!-- On a phone: a quiet + and a ⋯ menu, so the big title leads. -->
+      <div v-if="xs" class="header-actions header-actions--phone">
+        <v-btn variant="text" icon="mdi-plus" title="Add collection" @click="handleAdd" />
+        <v-menu location="bottom end">
+          <template #activator="{ props: menuProps }">
+            <v-btn v-bind="menuProps" variant="text" icon="mdi-dots-horizontal" title="More" :loading="isSyncing" />
+          </template>
+          <v-list density="compact" min-width="200">
+            <v-list-item prepend-icon="mdi-chart-line" title="Progress" @click="router.push({ name: 'progress' })" />
+            <v-list-item prepend-icon="mdi-tag-multiple" title="Categories" @click="categoriesDialog = true" />
+            <v-list-item prepend-icon="mdi-refresh" title="Pull" @click="handlePull" />
+          </v-list>
+        </v-menu>
+      </div>
+      <div v-else class="header-actions">
         <v-btn
           color="primary"
           variant="flat"
@@ -14,33 +28,40 @@
           class="add-collection-btn mr-2"
           @click="handleAdd"
         >
-          {{ xs ? 'Add' : 'Add Collection' }}
+          Add Collection
         </v-btn>
-        <!-- On a phone the secondary actions shrink to icons, so the header
-             stays one line. -->
-        <template v-if="xs">
-          <v-btn variant="text" icon="mdi-chart-line" title="Progress" @click="router.push({ name: 'progress' })" />
-          <v-btn variant="text" icon="mdi-tag-multiple" title="Categories" @click="categoriesDialog = true" />
-          <v-btn variant="text" icon="mdi-refresh" title="Pull" :loading="isSyncing" @click="handlePull" />
-        </template>
-        <template v-else>
-          <v-btn variant="text" prepend-icon="mdi-chart-line" @click="router.push({ name: 'progress' })">
-            Progress
-          </v-btn>
-          <v-btn variant="text" prepend-icon="mdi-tag-multiple" @click="categoriesDialog = true">
-            Categories
-          </v-btn>
-          <v-btn variant="text" prepend-icon="mdi-refresh" :loading="isSyncing" @click="handlePull">
-            Pull
-          </v-btn>
-        </template>
+        <v-btn variant="text" prepend-icon="mdi-chart-line" @click="router.push({ name: 'progress' })">
+          Progress
+        </v-btn>
+        <v-btn variant="text" prepend-icon="mdi-tag-multiple" @click="categoriesDialog = true">
+          Categories
+        </v-btn>
+        <v-btn variant="text" prepend-icon="mdi-refresh" :loading="isSyncing" @click="handlePull">
+          Pull
+        </v-btn>
       </div>
     </div>
 
-    <CollectionFilterBar v-model="selectedFilter" :options="filterOptions" :counts="filterCounts" />
+    <v-text-field
+      v-model="search"
+      class="collection-search"
+      placeholder="Search collections"
+      prepend-inner-icon="mdi-magnify"
+      variant="solo-filled"
+      flat
+      density="compact"
+      rounded="lg"
+      hide-details
+      clearable
+    />
+
+    <CollectionFilterBar v-model="selectedFilter" :options="filterOptions" :counts="filterCounts">
+      <template #count>{{ visible.length }} of {{ collections.length }}</template>
+    </CollectionFilterBar>
 
     <CollectionsTable
-      :collections="filtered"
+      :collections="visible"
+      :hide-category="!['all', 'starred'].includes(selectedFilter)"
       :all-collections="collections"
       :categories="categories"
       :progress="tiersByCollection"
@@ -121,10 +142,19 @@ const { tiersByCollection, loadProgress } = useCollectionProgress()
 
 const categoriesDialog = ref(false)
 
+// The search narrows what the filter shows. A sub-collection found without
+// its parent is listed with its full path (collectionRows), so it's clear.
+const search = ref<string | null>('')
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const visible = computed(() => {
+  const q = fold(search.value?.trim() ?? '')
+  return q ? filtered.value.filter(c => fold(c.title).includes(q)) : filtered.value
+})
+
 // The assistant sees the collections the filter shows.
 const assistantCollections = computed<CollectionSummary[]>(() => {
   const titles = new Map(categories.value.map(c => [c.id, c.title]))
-  return filtered.value.map(c => ({
+  return visible.value.map(c => ({
     id: c.id!,
     title: c.title,
     starred: c.starred,
@@ -251,23 +281,41 @@ onMounted(async () => {
   transform: translateY(0);
 }
 
+.collection-search {
+  max-width: 420px;
+  margin-bottom: 12px;
+}
+
+/* Phone: Notion-like — a big title, quiet actions, a full-width search, and
+   the list running edge to edge below. */
 @media (max-width: 599.98px) {
   .collections {
-    padding: 12px 8px 88px;
+    padding: 16px 0 88px;
   }
 
   .page-header {
     align-items: center;
+    flex-wrap: nowrap;
     gap: 8px;
     margin-bottom: 12px;
+    padding-inline: 16px 4px;
   }
 
   .page-title {
-    font-size: 1.35rem;
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
-  .add-collection-btn {
-    padding-inline: 14px;
+  .header-actions--phone {
+    flex-wrap: nowrap;
+    gap: 0;
+    color: rgba(var(--v-theme-on-surface), 0.6);
+  }
+
+  .collection-search {
+    max-width: none;
+    margin: 0 16px 10px;
   }
 }
 </style>

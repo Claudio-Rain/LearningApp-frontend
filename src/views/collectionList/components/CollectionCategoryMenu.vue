@@ -1,8 +1,12 @@
 <template>
   <v-menu @click.stop>
     <template #activator="{ props: activator }">
+      <!-- Plain (phone list): just the dot and the name, as part of the row's details. -->
+      <span v-if="plain && current" class="category-plain" v-bind="activator" @click.stop>
+        <span class="category-plain__dot" :style="{ backgroundColor: current.color }" />{{ current.title }}
+      </span>
       <v-chip
-        v-if="current"
+        v-else-if="current"
         :color="current.color"
         variant="tonal"
         size="small"
@@ -57,6 +61,8 @@ import type { Category } from '@/database/types'
 defineProps<{
   current: Category | undefined
   categories: Category[]
+  /** Show the category as plain text instead of a chip. */
+  plain?: boolean
 }>()
 
 const emit = defineEmits<{ assign: [categoryId: string | null] }>()
@@ -65,6 +71,19 @@ const emit = defineEmits<{ assign: [categoryId: string | null] }>()
 <style scoped>
 .category-chip {
   cursor: pointer;
+}
+
+.category-plain {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.category-plain__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
 }
 
 .add-category-chip {

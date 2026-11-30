@@ -12,6 +12,39 @@
       Move to top level
     </div>
 
+    <!-- Phone: "Move to…" from the row menu — pick the collection's category. -->
+    <v-bottom-sheet :model-value="!!moveRow" @update:model-value="open => { if (!open) moveRow = null }">
+      <v-card v-if="moveRow" class="move-sheet">
+        <v-list density="comfortable" nav>
+          <v-list-subheader>Move "{{ moveRow.label }}" to</v-list-subheader>
+          <v-list-item
+            v-for="cat in categories"
+            :key="cat.id"
+            :active="moveRow.categoryId === cat.id"
+            @click="moveTo(cat.id ?? null)"
+          >
+            <template #prepend>
+              <span class="move-sheet__dot" :style="{ backgroundColor: cat.color }" />
+            </template>
+            <v-list-item-title>{{ cat.title }}</v-list-item-title>
+          </v-list-item>
+          <v-divider class="my-1" />
+          <v-list-item :active="!moveRow.categoryId" @click="moveTo(null)">
+            <template #prepend>
+              <v-icon icon="mdi-close-circle-outline" size="16" class="move-sheet__none" />
+            </template>
+            <v-list-item-title>No category</v-list-item-title>
+          </v-list-item>
+        </v-list>
+      </v-card>
+    </v-bottom-sheet>
+
+    <div v-if="compact && reordering" class="reorder-bar">
+      <v-icon icon="mdi-drag" size="18" />
+      <span>Drag a row by its grip to move it</span>
+      <v-btn variant="tonal" size="small" color="primary" @click="reordering = false">Done</v-btn>
+    </div>
+
     <v-data-table
       :headers="headers"
       :items="rows"
@@ -31,7 +64,10 @@
       <!-- One calm bar: how much of it you know well. The per-tier breakdown
            is in the tooltip; empty collections show nothing at all. -->
       <template #item.progress="{ item }">
-        <div v-if="progressOf(item)?.total" class="progress-cell" :title="progressOf(item)!.summary">
+        <span v-if="compact && progressOf(item)?.total" class="progress-pct progress-pct--phone">
+          {{ progressOf(item)!.known }}%
+        </span>
+        <div v-else-if="progressOf(item)?.total" class="progress-cell" :title="progressOf(item)!.summary">
           <div class="progress-bar">
             <div class="progress-fill" :style="{ width: `${progressOf(item)!.known}%` }" />
           </div>
@@ -66,6 +102,17 @@
 
       <template #item.title="{ item }">
         <div class="title-cell" :style="{ paddingLeft: `${item.depth * (compact ? COMPACT_INDENT : INDENT)}px` }">
+          <!-- Phone, reorder mode (from the row menu): the grip that carries the row. -->
+          <span
+            v-if="compact && reordering"
+            class="row-grip"
+            title="Drag to move"
+            @pointerdown="onGripDown($event, item)"
+            @click.stop
+            @contextmenu.prevent.stop
+          >
+            <v-icon icon="mdi-drag" size="20" />
+          </span>
           <!-- A wide target, so a near miss doesn't open the collection. -->
           <span
             v-if="item.childCount"
@@ -82,8 +129,12 @@
             <!-- On a phone the category and item columns don't fit, so they
                  ride along under the title. -->
             <div v-if="compact" class="title-meta">
+              <v-icon v-if="item.starred" icon="mdi-star" size="14" color="amber-darken-2" />
+              <!-- Left out when the list is already filtered to one category:
+                   every row would repeat it. -->
               <CollectionCategoryMenu
-                v-if="!item.isSub"
+                v-if="!item.isSub && !hideCategory && item.categoryId"
+                plain
                 :current="item.categoryId ? categoryMap.get(item.categoryId) : undefined"
                 :categories="categories"
                 @assign="categoryId => emit('update', stored(item), { categoryId })"
@@ -163,6 +214,26 @@
           />
           <v-divider class="my-1" />
           <v-list-item prepend-icon="mdi-school" title="Study" @click="runAndClose(() => emit('study', menu.row!.id!))" />
+          <!-- On a phone the star and the drag grip aren't on the row; they're here. -->
+          <template v-if="compact">
+            <v-list-item
+              :prepend-icon="menu.row.starred ? 'mdi-star-off-outline' : 'mdi-star-outline'"
+              :title="menu.row.starred ? 'Unstar' : 'Star'"
+              @click="runAndClose(() => emit('update', stored(menu.row!), { starred: !menu.row!.starred }))"
+            />
+            <!-- Categories only apply to top-level collections. -->
+            <v-list-item
+              v-if="!menu.row.isSub"
+              prepend-icon="mdi-folder-move-outline"
+              title="Move to…"
+              @click="openMove(menu.row)"
+            />
+            <v-list-item
+              prepend-icon="mdi-drag"
+              title="Reorder collections"
+              @click="runAndClose(startReorder)"
+            />
+          </template>
           <v-list-item
             prepend-icon="mdi-pencil"
             title="Rename"
@@ -235,6 +306,8 @@ const props = defineProps<{
   progress: Map<string, TierCounts>
   /** Creates a collection inside or right after another; resolves once saved. */
   addCollectionAt: (title: string, targetId: string, position: 'inside' | 'after') => Promise<unknown>
+  /** Phone list: leave each row's category out (the filter is one category). */
+  hideCategory?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -260,6 +333,20 @@ const STAR_WIDTH = 52 + GRIP_WIDTH
 // the description; wider screens get every column.
 const { xs, smAndDown } = useDisplay()
 const compact = xs
+/** Phone: rows show their drag grip (turned on from the row menu). */
+const reordering = ref(false)
+const startReorder = () => { reordering.value = true }
+
+/** Phone: the row whose "Move to…" sheet is open. */
+const moveRow = ref<CollectionRow | null>(null)
+const openMove = (row: CollectionRow) => {
+  closeMenu()
+  moveRow.value = row
+}
+const moveTo = (categoryId: string | null) => {
+  if (moveRow.value) emit('update', stored(moveRow.value), { categoryId })
+  moveRow.value = null
+}
 
 const { widths, startResize } = useResizableColumns({
   title: 180,
@@ -273,12 +360,13 @@ const { widths, startResize } = useResizableColumns({
 // Rows come in tree order (the dragged order within each level), so the table
 // itself doesn't sort.
 const headers = computed(() => {
+  // A phone gets a plain list: title (with its details under it), the
+  // percentage and the menu. Star and reorder live in the row menu.
   if (compact.value) {
     return [
-      { title: '', key: 'starred', sortable: false, align: 'center' as const, width: 40 + GRIP_WIDTH - 4 },
       { title: 'Title', key: 'title', sortable: false },
-      { title: 'Progress', key: 'progress', sortable: false, width: 84 },
-      { title: '', key: 'actions', sortable: false, align: 'center' as const, width: 44 }
+      { title: 'Progress', key: 'progress', sortable: false, align: 'end' as const, width: 44 },
+      { title: '', key: 'actions', sortable: false, align: 'center' as const, width: 40 }
     ]
   }
   return [
@@ -846,18 +934,79 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
   color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
-/* --- phone layout --- */
+/* --- phone layout: a plain list, edge to edge, hairlines between rows --- */
+.collections-table--compact {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.collections-table--compact :deep(thead) {
+  display: none;
+}
+
 .collections-table--compact :deep(td),
 .collections-table--compact :deep(th) {
-  padding: 0 6px !important;
+  padding: 0 4px !important;
 }
 
 .collections-table--compact :deep(td) {
-  padding-block: 6px !important;
+  padding-block: 10px !important;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.06) !important;
+}
+
+.collections-table--compact :deep(td:first-child) {
+  padding-left: 8px !important;
 }
 
 .collections-table--compact .collection-title {
   overflow-wrap: anywhere;
+  font-size: 1rem;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.9);
+}
+
+.collections-table--compact .title-meta {
+  margin-top: 3px;
+}
+
+.progress-pct--phone {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.move-sheet {
+  max-height: 70vh;
+  overflow-y: auto;
+  border-radius: 16px 16px 0 0 !important;
+}
+
+.move-sheet__dot {
+  width: 10px;
+  height: 10px;
+  margin: 0 17px 0 3px;
+  border-radius: 50%;
+}
+
+.move-sheet__none {
+  margin-right: 14px;
+  opacity: 0.6;
+}
+
+.reorder-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
+  background: rgba(var(--v-theme-primary), 0.1);
+  font-size: 0.85rem;
+}
+
+.reorder-bar span {
+  flex: 1;
 }
 
 .collections-table--compact .expander,
