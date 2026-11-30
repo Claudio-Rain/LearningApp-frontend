@@ -68,6 +68,33 @@ $latex-colors: (
 
   line-height: 1.6;
 
+  // --- right-to-left text (Persian, Arabic, Hebrew) -------------------------
+  // Each block takes its direction from its own first strong character, so a
+  // Persian paragraph reads and aligns right-to-left while English ones stay as
+  // they were. Formulas and inline code are isolated: they always read
+  // left-to-right and don't decide the paragraph's direction (Persian sentences
+  // often start with a formula).
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  li,
+  th,
+  td {
+    unicode-bidi: plaintext;
+    text-align: start;
+  }
+
+  .math-node:not(.math-node--block),
+  .katex,
+  code {
+    unicode-bidi: isolate;
+    direction: ltr;
+  }
+
   h1,
   h2,
   h3,
