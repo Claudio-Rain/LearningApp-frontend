@@ -2,7 +2,7 @@
 <template>
   <div class="learning-item-editor">
     <div v-if="editor" class="container">
-      <div class="editor-menu">
+      <div v-show="!readonly" class="editor-menu">
         <div class="editor-group">
           <v-btn
 size="small" variant="text" icon :class="{ 'is-active': editor.isActive('bold') }"
@@ -211,7 +211,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const highlightAttr = (c: HighlightColor) => (c === 'yellow' ? null : c)
 
 
-const props = defineProps<{ value: JSONContent; answering?: boolean }>()
+const props = defineProps<{ value: JSONContent; answering?: boolean; readonly?: boolean }>()
 const emit = defineEmits<{
   (e: 'change', value: JSONContent): void
   (e: 'answer'): void
@@ -231,6 +231,7 @@ const normalizeContent = (content: JSONContent): JSONContent => {
 }
 
 const editor = new Editor({
+  editable: !props.readonly,
   extensions: [
     StarterKit,
     Image,
@@ -261,6 +262,10 @@ const editor = new Editor({
     }, 0)
   },
 })
+
+// Reading mode (phone): no toolbar, no caret, no keyboard popping up on a tap.
+// false: switching mode must not count as an edit (no save).
+watch(() => props.readonly, ro => editor.setEditable(!ro, false))
 
 watch(
   () => props.value,

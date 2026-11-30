@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- Botón hamburguesa -->
-    <v-app-bar flat class="app-bar-gradient" height="60">
+    <v-app-bar v-if="!hidden" flat class="app-bar-gradient" height="60">
       <v-app-bar-nav-icon @click="drawer = !drawer" />
       <v-app-bar-title>
         <span class="toolbar-title" style="cursor: pointer;" @click="router.push({ name: 'collections' })">Learning App</span>
@@ -80,9 +80,13 @@ import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollect
 import { useAppTheme } from '@/shared/composables/useAppTheme'
 
 const { isDark, toggle } = useAppTheme()
-const { mobile } = useDisplay()
+const { mobile, smAndDown } = useDisplay()
 const router = useRouter()
 const route = useRoute()
+
+// A phone reading an item already has a bar with a way back; this one would
+// only take a second strip of screen above it.
+const hidden = computed(() => smAndDown.value && route.name === 'collectionItemView')
 
 const permanent = computed(() => !mobile.value)
 const drawer = ref(true)

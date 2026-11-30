@@ -1,7 +1,10 @@
 <template>
   <!-- Side by side on a wide screen. On a narrow one there's room for one pane
        at a time: the list, or the open item (when the URL names one). -->
-  <div class="split-view" :class="{ 'split-view--narrow': narrow }">
+  <div
+    class="split-view"
+    :class="{ 'split-view--narrow': narrow, 'split-view--full': narrow && route.name === 'collectionItemView' }"
+  >
     <!-- Left panel — item list, resizable (width set inline) -->
     <div
       v-show="!narrow || !showDetail"
@@ -49,8 +52,18 @@
           <span class="detail-steps__count">{{ position.index }} / {{ position.total }}</span>
           <v-btn icon="mdi-chevron-right" variant="text" :disabled="position.index === position.total" title="Next" @click="goItem(1)" />
         </div>
+        <v-btn
+          :icon="reading ? 'mdi-pencil-outline' : 'mdi-check'"
+          variant="text"
+          :color="reading ? undefined : 'primary'"
+          :title="reading ? 'Edit' : 'Done editing'"
+          @click="reading = !reading"
+        />
       </div>
+      <!-- Keyed by mode: math, plots and diagrams read "editable" once, when created. -->
       <LearningItemPanel
+        :key="readingNow ? 'reading' : 'editing'"
+        :reading="readingNow"
         :item="selectedItem"
         @update:content="(id, content, lastModified) => applyLocalEdit(id, { content }, lastModified)"
         @update:title="(id, title, lastModified, titleContent) => applyLocalEdit(id, { title, titleContent }, lastModified)"
@@ -74,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useItemNavigation } from './collectionItem/composables/useItemNavigation'
 import { SWIPE_IGNORE_LIST, useSwipeNav } from './study/composables/useSwipeNav'
 import { useRoute, useRouter } from 'vue-router'
@@ -133,10 +146,19 @@ const handleDeleteLearningItem = async (item: LearningItem) => {
   await collectionItems.deleteItems([item.id!])
 }
 
-// --- keyboard and swipe navigation ---------------------------------------
 const itemTable = ref<InstanceType<typeof LearningItemTable> | null>(null)
 const listPane = ref<HTMLElement | null>(null)
 const detailPane = ref<HTMLElement | null>(null)
+
+// --- reading mode (phone) ----------------------------------------------------
+// A phone opens an item to read it: title and content only, no toolbar, labels
+// or caret. The pencil in the bar switches to editing; changing item goes back
+// to reading.
+const reading = ref(true)
+const readingNow = computed(() => narrow.value && reading.value)
+watch(() => selectedItem.value?.id, () => { reading.value = true })
+
+// --- keyboard and swipe navigation ---------------------------------------
 
 const { goItem, goCollection, position } = useItemNavigation({
   table: itemTable,
@@ -175,6 +197,11 @@ onMounted(() => collectionItems.load(itemId))
   height: calc(100dvh - 60px);
   overflow: hidden;
 }
+/* Phone reading an item: the app bar is hidden (AppBar.vue), so the item gets the whole screen. */
+.split-view--full {
+  height: 100vh;
+  height: 100dvh;
+}
 
 .split-left {
   display: flex;
@@ -188,9 +215,11 @@ onMounted(() => collectionItems.load(itemId))
   min-width: 0;
 }
 
+/* On a phone this is the only bar above the item: a thin line sets it apart. */
 .detail-back {
   flex-shrink: 0;
-  padding: 8px 4px 0;
+  padding: 4px 4px;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
   display: flex;
   align-items: center;
   gap: 4px;

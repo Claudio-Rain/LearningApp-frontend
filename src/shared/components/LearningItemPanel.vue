@@ -1,13 +1,14 @@
 <!-- LearningItemPanel.vue -->
 <template>
-  <div class="content-panel">
+  <div class="content-panel" :class="{ 'content-panel--reading': reading }">
     <LearningItemTitleEditor
       class="content-title-input"
       :value="titleContent"
+      :readonly="reading"
       @change="handleTitleInput"
     />
 
-    <div class="label-row">
+    <div v-if="!reading" class="label-row">
       <ItemLabelPicker
         v-for="kind in ITEM_LABEL_KINDS"
         :key="kind"
@@ -20,6 +21,7 @@
     <LearningItemEditor
       class="editor-fill"
       :value="content"
+      :readonly="reading"
       :answering="answering"
       @change="handleContentChange"
       @answer="handleAnswer"
@@ -44,6 +46,8 @@ import { useItemLabels } from '../composables/useItemLabels'
 
 const props = defineProps<{
   item: LearningItem
+  /** Reading mode (phone): title and content only, nothing editable. */
+  reading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -236,6 +240,23 @@ const handleTitleInput = (doc: JSONContent) => {
 
   .editor-fill :deep(.ProseMirror) {
     padding: 0 16px 24px;
+  }
+
+  /* Reading mode: a calmer title, and the body gets the room. */
+  .content-panel--reading .content-title-input {
+    padding: 4px 0 2px;
+  }
+
+  .content-panel--reading .content-title-input :deep(.ProseMirror) {
+    font-size: 1.15rem;
+    line-height: 1.35;
+    padding: 0 16px;
+  }
+
+  .content-panel--reading .editor-fill :deep(.ProseMirror) {
+    padding-top: 8px;
+    font-size: 1.02rem;
+    line-height: 1.7;
   }
 
   /* Step headings keep their own spacing (richContent.scss). */

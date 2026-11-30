@@ -41,13 +41,14 @@ import { MathExtensions } from '../tiptap/math'
 import { ColorHighlight, Tone } from '../tiptap/richFormat'
 
 
-const props = defineProps<{ value: JSONContent }>()
+const props = defineProps<{ value: JSONContent; readonly?: boolean }>()
 const emit = defineEmits<{ (e: 'change', value: JSONContent): void }>()
 
 const focused = ref(false)
 let skipNextUpdate = false
 
 const editor = new Editor({
+  editable: !props.readonly,
   extensions: [
     StarterKit.configure({
       heading: false,
@@ -94,6 +95,9 @@ const TOOLS = [
   { name: 'codeBlock', icon: 'mdi-code-braces-box', label: 'Code block', run: () => editor.chain().focus().toggleCodeBlock().run() },
   { name: 'mathInline', icon: 'mdi-sigma', label: 'Formula ($…$)', run: () => editor.chain().focus().insertMathInline().run() },
 ]
+
+// false: switching mode must not count as an edit (no save).
+watch(() => props.readonly, ro => editor.setEditable(!ro, false))
 
 // Same guard as the content editor: only take an outside change when it's a
 // real one and the user isn't mid-edit, or the caret jumps to the end on every

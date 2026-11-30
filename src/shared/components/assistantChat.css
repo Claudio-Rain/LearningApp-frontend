@@ -15,6 +15,21 @@
   border-radius: 50% !important;
 }
 
+/* On a phone the launcher sat on top of the text being read: smaller, tucked
+   into the corner and quieter until it's needed. */
+@media (max-width: 599.98px) {
+  .assistant-root {
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .assistant-fab {
+    width: 44px !important;
+    height: 44px !important;
+    opacity: 0.85;
+  }
+}
+
 /* The panel grows with the screen: a laptop gets the old compact 400×560
    panel, a big monitor a roomier one with larger text. Every font size in
    this file is a multiple of --chat-text, so the text scales in one place
