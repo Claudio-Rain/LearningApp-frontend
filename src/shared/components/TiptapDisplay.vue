@@ -14,7 +14,7 @@ import Color from '@tiptap/extension-color'
 import TextStyle from '@tiptap/extension-text-style'
 import Underline from '@tiptap/extension-underline'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
-import { all, createLowlight } from 'lowlight'
+import { lowlight } from '@/utils/lowlight'
 import Table from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
 import TableHeader from '@tiptap/extension-table-header'
@@ -25,7 +25,6 @@ import { Diagram } from '../tiptap/diagram'
 import { RichFormatExtensions } from '../tiptap/richFormat'
 import { StepHeadings } from '../tiptap/stepHeadings'
 
-const lowlight = createLowlight(all)
 
 const props = defineProps<{ content: JSONContent }>()
 

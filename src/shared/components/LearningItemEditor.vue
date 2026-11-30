@@ -191,7 +191,7 @@ import Color from '@tiptap/extension-color'
 import TextStyle from '@tiptap/extension-text-style'
 import Underline from '@tiptap/extension-underline'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
-import { all, createLowlight } from 'lowlight'
+import { lowlight } from '@/utils/lowlight'
 import CodeBlock from './CodeBlock.vue'
 import Table from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
@@ -210,7 +210,6 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 // every highlight saved before colours existed.
 const highlightAttr = (c: HighlightColor) => (c === 'yellow' ? null : c)
 
-const lowlight = createLowlight(all)
 
 const props = defineProps<{ value: JSONContent; answering?: boolean }>()
 const emit = defineEmits<{

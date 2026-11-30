@@ -35,12 +35,11 @@ import { Editor, EditorContent, VueNodeViewRenderer } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
-import { all, createLowlight } from 'lowlight'
+import { lowlight } from '@/utils/lowlight'
 import CodeBlock from './CodeBlock.vue'
 import { MathExtensions } from '../tiptap/math'
 import { ColorHighlight, Tone } from '../tiptap/richFormat'
 
-const lowlight = createLowlight(all)
 
 const props = defineProps<{ value: JSONContent }>()
 const emit = defineEmits<{ (e: 'change', value: JSONContent): void }>()
