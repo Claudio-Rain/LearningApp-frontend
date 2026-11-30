@@ -351,10 +351,7 @@ const HEAD_ANGLE = Math.PI / 7
 /** Each arrow as a shaft and a two-stroke head in its colour, plus its label by the tip. */
 const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: number): FunctionPlotDatum[] =>
   arrows.flatMap((a, i) => {
-    const colorIndex = (firstColor + i) % COLORS.length
-    const color = COLORS[colorIndex]!
-    // data-c ties the arrow to text in the same colour (hovering it highlights the arrow).
-    const tag = { 'data-c': String(colorIndex) }
+    const color = COLORS[(firstColor + i) % COLORS.length]!
     const line = (points: number[][], extra: Record<string, string> = {}): FunctionPlotDatum =>
       ({
         fnType: 'points',
@@ -362,7 +359,7 @@ const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: numbe
         points,
         color,
         skipTip: true,
-        attr: { 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...tag, ...extra },
+        attr: { 'stroke-width': '2.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra },
       }) as FunctionPlotDatum
     const [p0x, p0y, p1x, p1y] = [s.px(a.ox), s.py(a.oy), s.px(a.tx), s.py(a.ty)]
     const length = Math.hypot(p1x - p0x, p1y - p0y)
@@ -390,11 +387,7 @@ const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: numbe
         { px: bx + uy * 12, py: by - ux * 12 + 5, anchor },
         { px: (p0x + p1x) / 2 + 6, py: (p0y + p1y) / 2 - 6, anchor: 'start' },
       ], true)
-      if (spot) {
-        const label = textDatum(s, spot, text, color)
-        Object.assign((label as { attr: Record<string, string> }).attr, tag)
-        data.push(label)
-      }
+      if (spot) data.push(textDatum(s, spot, text, color))
     }
     return data
   })

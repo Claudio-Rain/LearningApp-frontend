@@ -592,12 +592,6 @@ const drawArc = (pt: Painter, arc: PlotArc, scope: Scope, scale: number) => {
 
 const meanDepth = (ps: Projected[]) => ps.reduce((s, p) => s + p.depth, 0) / ps.length
 
-/** Where a 3D position lands in the box, as drawn by buildScene3D (for dragging tips). */
-export const projector = (width: number, height: number, view: View, frame: Frame) => {
-  const pt = new Painter(width, height, view, frame)
-  return (p: Vec3) => pt.project(p)
-}
-
 /**
  * The shapes for `spec` seen from `view`, in a `width` × `height` box: grid,
  * faces, axes, drop lines, arrows, points, then every label on top. Faces

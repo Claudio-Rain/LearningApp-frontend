@@ -88,17 +88,6 @@ const DIAGRAM_GUIDE =
   `directives — the app styles it. Graphs of functions go in a plot, not a diagram. Use at most one ` +
   `or two per answer and only when they add understanding; never draw diagrams as ASCII art.`
 
-/**
- * How a card's answer opens: the conclusion first, so a reader reviewing the
- * card gets the point before the explanation. For card content, not chat.
- */
-export const ANSWER_SHAPE_GUIDE =
-  `Open the answer with the idea in one line, before anything else: a box "> [!SUMMARY] In one line" ` +
-  `holding a single plain sentence (math allowed) that a student could repeat from memory, e.g. ` +
-  `"The dot product is a number that measures how much two vectors point the same way: ` +
-  `$|\\vec{a}||\\vec{b}|\\cos\\theta$." Then the explanation. Skip it only for a one-step exercise ` +
-  `whose answer is already a single line.`
-
 export const RICH_FORMAT_GUIDE =
   `Formatting — the app renders all of this:\n` +
   `- ${MATH_GUIDE}\n` +

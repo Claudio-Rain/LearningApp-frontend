@@ -3,7 +3,7 @@
 import type { JSONContent } from '@tiptap/vue-3'
 import { extractText } from './text'
 import { streamText } from './client'
-import { ANSWER_SHAPE_GUIDE, RICH_FORMAT_GUIDE } from './format'
+import { RICH_FORMAT_GUIDE } from './format'
 
 /**
  * Stream an answer to a learning item. Calls `onToken` with each chunk of text
@@ -24,7 +24,7 @@ export const streamAnswer = async (
       max_tokens: 2048,
       // Sonnet 5.5 defaults to `high`; explaining one card doesn't need it.
       output_config: { effort: 'medium' },
-      system: `${RICH_FORMAT_GUIDE}\n\n${ANSWER_SHAPE_GUIDE}`,
+      system: RICH_FORMAT_GUIDE,
       messages: [{ role: 'user', content: prompt }],
     },
     onToken
