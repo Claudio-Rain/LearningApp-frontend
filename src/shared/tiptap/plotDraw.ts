@@ -488,7 +488,19 @@ const SWEEP_SAMPLES = 12
  * range (the others at their start), so the frame has room for wherever a
  * slider can take an arrow: b swinging to 180° stays in sight.
  */
+// One sweep per spec: it never changes while a slider moves, and redoing it
+// on every frame was most of the work of a redraw.
+const sweptCache = new WeakMap<PlotSpec, Arrow[]>()
+
 const sweptArrows = (spec: PlotSpec): Arrow[] => {
+  const cached = sweptCache.get(spec)
+  if (cached) return cached
+  const swept = sweepArrows(spec)
+  sweptCache.set(spec, swept)
+  return swept
+}
+
+const sweepArrows = (spec: PlotSpec): Arrow[] => {
   const vectors = spec.vectors ?? []
   const at = (values: Scope) => {
     try {

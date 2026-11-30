@@ -173,7 +173,17 @@ const SLIDER_SAMPLES = 12
  * slider sweeps its range (the others at their start), so the frame and
  * axes have room for wherever a slider can take an arrow.
  */
+// Cached per spec: the sweep never changes while a slider moves or the view turns.
+const reachCache = new WeakMap<PlotSpec, Vec3[] | null>()
+
 const reachablePoints = (spec: PlotSpec): Vec3[] | null => {
+  if (reachCache.has(spec)) return reachCache.get(spec)!
+  const reach = sweepPoints(spec)
+  reachCache.set(spec, reach)
+  return reach
+}
+
+const sweepPoints = (spec: PlotSpec): Vec3[] | null => {
   const start = contentOf(spec, scopeFor(spec))
   if ('error' in start) return null
   const swept = (spec.params ?? []).flatMap((p) =>

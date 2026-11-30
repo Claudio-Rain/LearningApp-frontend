@@ -511,6 +511,12 @@ const AXIS_GUTTER = 14
 
 const clear = () => {
   chart?.removeAllListeners()
+  // function-plot keeps every chart it ever made in a static cache; without
+  // this, each rebuild leaked one and the page slowed down the longer it ran.
+  if (chart) {
+    const { cache } = chart.constructor as unknown as { cache: Record<string, unknown> }
+    delete cache[(chart as unknown as { id: string }).id]
+  }
   chart = null
   if (target.value) target.value.innerHTML = ''
 }
@@ -639,17 +645,47 @@ function draw() {
   }
 }
 
+/**
+ * A slider moved: redraw only the data on the existing chart (chart.draw()),
+ * not a whole new chart with axes, grid and zoom, which made sliders lag.
+ * Keeps a zoomed view too. Falls back to a full draw when there's no chart.
+ */
+function redrawData() {
+  const spec = shown.value
+  if (!chart || !width.value) {
+    draw()
+    return
+  }
+  const height = Math.round(Math.min(460, Math.max(220, width.value * 0.62)))
+  const built = buildPlot(spec, width.value - AXIS_GUTTER, height, { ...values })
+  if ('error' in built) {
+    draw()
+    return
+  }
+  chart.options.data = built.options.data
+  chart.options.annotations = built.options.annotations
+  try {
+    chart.draw()
+  } catch {
+    draw()
+  }
+}
+
 // Redraw at most once per frame, whatever triggered it.
 let pending = 0
 const scheduleDraw = () => {
   cancelAnimationFrame(pending)
   pending = requestAnimationFrame(draw)
 }
+const scheduleDataDraw = () => {
+  cancelAnimationFrame(pending)
+  pending = requestAnimationFrame(redrawData)
+}
 
 watch(shown, scheduleDraw, { deep: true })
 // A 3D scene follows the sliders by itself (scene3d), without resetting the camera.
 watch(values, () => {
-  if (!space.value) scheduleDraw()
+  if (!space.value) scheduleDataDraw()
 })
 
 let observer: ResizeObserver | null = null
