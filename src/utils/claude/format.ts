@@ -50,7 +50,7 @@ const PLOT_GUIDE =
   `with "arc: 0, t*pi/180 \\"θ\\"" (from one angle to another, in radians, around the origin; ` +
   `"arc: 0, t*pi/180 at 2, 0 \\"θ\\"" around another corner; in 3D it lies on the xy-plane; a ` +
   `right angle is drawn as the textbook square). Give angle sliders the values worth stopping ` +
-  `at: "slider: t = 60, 0..180 marks 0, 90, 180 \\"θ (°)\\"" (ticks the slider snaps to). When ` +
+  `at: "slider: t = 60, 0..180 marks 0, 90, 180 \\"θ (°)\\"" (ticks under the slider; clicking one jumps there). When ` +
   `the sign of a value is the point (a dot product, work), write it "{=±expression}" inside $…$ ` +
   `so it shows green when positive and red when negative.\n` +
   `- Helper lines that are not vectors (a light ray, a perpendicular drop, the copies that ` +

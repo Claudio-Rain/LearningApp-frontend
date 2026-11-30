@@ -251,7 +251,7 @@
         rotate; there <code>polygon: 0,0,0; 3,1,0; 4,3,0; 1,2,0</code> shades a face and
         <code>view: 35, 20</code> sets the camera (azimuth, elevation in degrees). <code>arc: 0, t "θ"</code> marks the angle from 0 to t (radians) at the origin, or
         elsewhere with <code>at 2, 0</code>. <code>segment: …</code> is written like a vector and drawn dashed with
-        no head. <code>slider: t = 60, 0..180 marks 0, 90, 180</code> adds ticks it snaps to.
+        no head. <code>slider: t = 60, 0..180 marks 0, 90, 180</code> adds ticks; click one to jump there.
         <code>{=±expr}</code> colours a live value by its sign. <code>{=6*cos(t)}</code> in the
         title or a label shows that value live as the sliders move.
       </p>
@@ -456,14 +456,10 @@ const formatValue = (v: number, p: PlotParam) => {
   return v.toFixed(Math.min(decimals, 4))
 }
 
-// Within this share of the range, a drag snaps onto a mark: landing on
-// exactly 90° by hand is otherwise a matter of luck.
-const SNAP = 0.025
-
+// No snapping onto marks while dragging: it held the thumb back and then
+// jumped, which felt like lag. Clicking a mark under the slider lands on it.
 function setValue(p: PlotParam, event: Event) {
-  const v = Number((event.target as HTMLInputElement).value)
-  const near = (p.marks ?? []).find(m => Math.abs(m - v) <= (p.max - p.min) * SNAP)
-  values[p.name] = near ?? v
+  values[p.name] = Number((event.target as HTMLInputElement).value)
 }
 
 // The native thumb is about 16px wide and its centre travels 8px in from
