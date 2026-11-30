@@ -10,6 +10,7 @@
     <v-btn
       v-if="!open"
       class="assistant-fab"
+      :class="{ 'assistant-fab--tucked': tucked }"
       color="primary"
       icon="mdi-robot-happy-outline"
       size="large"
@@ -324,6 +325,8 @@ const props = defineProps<{
   items: LearningItem[]
   /** The card open in the editor beside the chat: what "this card" means. */
   openItem?: LearningItem | null
+  /** Hide the launcher for now (the phone reader is scrolling down). */
+  tucked?: boolean
   applyCreate: (items: { title: string; content: string }[], afterId?: string) => Promise<void>
   applyDelete: (ids: string[]) => Promise<void>
   applyUpdate: (id: string, patch: { title?: string; content?: string }) => Promise<void>

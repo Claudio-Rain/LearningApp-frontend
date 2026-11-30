@@ -3,6 +3,7 @@
   <div class="content-panel" :class="{ 'content-panel--reading': reading }">
     <LearningItemTitleEditor
       class="content-title-input"
+      :class="titleRtl ? 'content-title-input--rtl' : 'content-title-input--ltr'"
       :value="titleContent"
       :readonly="reading"
       @change="handleTitleInput"
@@ -151,6 +152,15 @@ const content = ref<JSONContent>(
 )
 const titleContent = ref<JSONContent>(titleDoc(props.item))
 
+// The whole title aligns by its first letter: a Persian-first title sits
+// right, an English-first one left, even when a line in the other language
+// follows. Each line still reads in its own direction.
+const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
+const titleRtl = computed(() => {
+  const first = docToPlainTitle(titleContent.value).match(/\p{L}/u)?.[0]
+  return !!first && RTL_LETTER.test(first)
+})
+
 watch(() => props.item.id, () => {
   console.log('[LearningItemPanel] item ID changed', { newId: props.item.id, contentLength: props.item.content ? JSON.stringify(props.item.content).length : 0 })
   content.value = typeof props.item.content === 'string'
@@ -226,6 +236,14 @@ const handleTitleInput = (doc: JSONContent) => {
   padding: 8px 0;
 }
 
+/* Overrides each paragraph's own `text-align: start` (richContent.scss). */
+.content-title-input--rtl :deep(.ProseMirror p) {
+  text-align: right;
+}
+.content-title-input--ltr :deep(.ProseMirror p) {
+  text-align: left;
+}
+
 /* On a phone: one 16px gutter for everything — title, labels, toolbar and
    body — instead of the body running almost to the screen's edge while the
    title sat further in. And more air between paragraphs. */
@@ -242,19 +260,39 @@ const handleTitleInput = (doc: JSONContent) => {
     padding: 0 16px 24px;
   }
 
-  /* Reading mode: a calmer title, and the body gets the room. */
+  /* Reading mode: the question is the page's title, big and bold with room
+     around it (Notion-style), and the body gets the rest. */
   .content-panel--reading .content-title-input {
-    padding: 4px 0 2px;
+    margin: 0 16px;
+    padding: 24px 0 8px;
   }
 
   .content-panel--reading .content-title-input :deep(.ProseMirror) {
-    font-size: 1.15rem;
+    padding: 0;
+  }
+
+  /* On the <p>: the title editor sizes its paragraphs itself. */
+  .content-panel--reading .content-title-input :deep(.ProseMirror p) {
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    padding: 0;
+  }
+
+  /* A second line (usually the translation) reads as a subtitle. */
+  .content-panel--reading .content-title-input :deep(.ProseMirror p + p) {
+    margin-top: 8px;
+    font-size: 1.1rem;
+    font-weight: 500;
     line-height: 1.35;
-    padding: 0 16px;
+    letter-spacing: 0;
+    color: rgba(var(--v-theme-on-surface), 0.6);
   }
 
   .content-panel--reading .editor-fill :deep(.ProseMirror) {
-    padding-top: 8px;
+    padding-top: 12px;
     font-size: 1.02rem;
     line-height: 1.7;
   }

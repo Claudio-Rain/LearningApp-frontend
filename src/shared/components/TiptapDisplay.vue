@@ -24,6 +24,7 @@ import { FunctionPlot } from '../tiptap/plot'
 import { Diagram } from '../tiptap/diagram'
 import { RichFormatExtensions } from '../tiptap/richFormat'
 import { StepHeadings } from '../tiptap/stepHeadings'
+import { BlockDirection } from '../tiptap/blockDirection'
 
 
 const props = defineProps<{ content: JSONContent }>()
@@ -45,6 +46,7 @@ const editor = new Editor({
     Diagram,
     ...RichFormatExtensions,
     StepHeadings,
+    BlockDirection,
   ],
   content: props.content,
   editable: false,

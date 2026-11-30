@@ -202,6 +202,7 @@ import { FunctionPlot } from '../tiptap/plot'
 import { Diagram } from '../tiptap/diagram'
 import { RichFormatExtensions } from '../tiptap/richFormat'
 import { StepHeadings } from '../tiptap/stepHeadings'
+import { BlockDirection } from '../tiptap/blockDirection'
 import { CALLOUTS, CALLOUT_VARIANTS, HIGHLIGHT_COLORS, TEXT_COLORS, type HighlightColor } from '@/utils/richFormat'
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -252,6 +253,7 @@ const editor = new Editor({
     Diagram,
     ...RichFormatExtensions,
     StepHeadings,
+    BlockDirection,
   ],
   content: normalizeContent(props.value),
   onUpdate: ({ editor }) => {
@@ -577,6 +579,23 @@ onBeforeUnmount(() => editor.destroy())
   .tableWrapper {
     margin: 1.5rem 0;
     overflow-x: auto;
+  }
+
+  /* On a phone a fixed, screen-wide table split formulas over several lines
+     and let wide ones spill into the next cell. Columns size to their content
+     instead (a formula never breaks), and a table wider than the screen
+     scrolls sideways inside its wrapper. */
+  @media (max-width: 599.98px) {
+    table {
+      table-layout: auto;
+      width: auto;
+      min-width: 100%;
+    }
+
+    td .katex,
+    th .katex {
+      white-space: nowrap;
+    }
   }
 
   &.resize-cursor {

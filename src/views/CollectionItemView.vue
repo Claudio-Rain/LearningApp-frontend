@@ -41,17 +41,20 @@
       ref="detailPane"
       class="split-right"
       :style="swipeStyle(detailOffset)"
+      @scroll.passive="onDetailScroll"
     >
-      <div v-if="narrow" class="detail-back">
-        <v-btn variant="text" size="large" prepend-icon="mdi-arrow-left" class="detail-back-btn" @click="closeDetail">
-          {{ collection?.title ?? 'Back' }}
-        </v-btn>
-        <!-- Swiping does the same; the buttons show it can be done. -->
-        <div v-if="position" class="detail-steps">
-          <v-btn icon="mdi-chevron-left" variant="text" :disabled="position.index === 1" title="Previous" @click="goItem(-1)" />
-          <span class="detail-steps__count">{{ position.index }} / {{ position.total }}</span>
-          <v-btn icon="mdi-chevron-right" variant="text" :disabled="position.index === position.total" title="Next" @click="goItem(1)" />
-        </div>
+      <!-- A thin bar naming the collection, so the big question below is the
+           page's title. Once the question scrolls under the bar, it shows here
+           in the collection's place. -->
+      <div v-if="narrow" ref="detailBar" class="detail-back" :class="{ 'detail-back--hidden': barHidden }">
+        <v-btn icon="mdi-arrow-left" variant="text" :title="collection?.title ?? 'Back'" @click="closeDetail" />
+        <Transition name="bar-title" mode="out-in">
+          <span :key="String(titleUnderBar)" dir="auto" class="detail-bar-title" :class="{ 'detail-bar-title--item': titleUnderBar }">
+            {{ titleUnderBar ? selectedItem.title : collection?.title }}
+          </span>
+        </Transition>
+        <!-- Swipe to change item; the bar only says where you are. -->
+        <span v-if="position" class="detail-count">{{ position.index }}/{{ position.total }}</span>
         <v-btn
           :icon="reading ? 'mdi-pencil-outline' : 'mdi-check'"
           variant="text"
@@ -76,6 +79,7 @@
       :collection="collection"
       :items="learningItems"
       :open-item="selectedItem"
+      :tucked="narrow && showDetail && barHidden"
       :apply-create="applyCreate"
       :apply-delete="applyDelete"
       :apply-update="applyUpdate"
@@ -156,7 +160,29 @@ const detailPane = ref<HTMLElement | null>(null)
 // to reading.
 const reading = ref(true)
 const readingNow = computed(() => narrow.value && reading.value)
-watch(() => selectedItem.value?.id, () => { reading.value = true })
+watch(() => selectedItem.value?.id, () => {
+  reading.value = true
+  titleUnderBar.value = false
+  barHidden.value = false
+})
+
+// Phone bar: it slides away while reading down and comes back on any scroll
+// up; once the item's title has scrolled under it, the bar shows the title.
+const detailBar = ref<HTMLElement | null>(null)
+const titleUnderBar = ref(false)
+const barHidden = ref(false)
+let lastScrollTop = 0
+const onDetailScroll = () => {
+  const pane = detailPane.value
+  const title = pane?.querySelector('.content-title-input')
+  if (!pane || !detailBar.value || !title) return
+  const top = pane.scrollTop
+  if (Math.abs(top - lastScrollTop) > 6) {
+    barHidden.value = top > lastScrollTop && top > 60
+    lastScrollTop = top
+  }
+  titleUnderBar.value = title.getBoundingClientRect().bottom <= detailBar.value.getBoundingClientRect().bottom
+}
 
 // --- keyboard and swipe navigation ---------------------------------------
 
@@ -215,55 +241,61 @@ onMounted(() => collectionItems.load(itemId))
   min-width: 0;
 }
 
-/* On a phone this is the only bar above the item: a thin line sets it apart. */
+/* On a phone this is the only bar above the item. It sticks to the top while the
+   item scrolls; the question's title moves into it once it scrolls away. */
 .detail-back {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   flex-shrink: 0;
-  padding: 4px 4px;
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  padding: 2px 4px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  background: rgb(var(--v-theme-surface));
+  /* Muted, so the bar recedes and the item's title leads. */
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  transition: transform 0.2s ease;
 }
-.detail-back-btn {
+.detail-back--hidden {
+  transform: translateY(-100%);
+}
+.detail-bar-title {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  font-weight: 400;
 }
-.detail-steps {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
+.detail-bar-title--item {
+  color: rgba(var(--v-theme-on-surface), 0.85);
+  font-weight: 600;
 }
-.detail-steps__count {
+.detail-count {
+  font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
-  min-width: 52px;
-  text-align: center;
+  padding-inline: 6px;
+}
+.bar-title-enter-active,
+.bar-title-leave-active {
+  transition: opacity 0.12s, transform 0.12s;
+}
+.bar-title-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.bar-title-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+.detail-back :deep(.v-btn) {
+  color: inherit;
 }
 .split-left,
 .split-right {
   transition: transform 0.2s ease;
-}
-
-/* A full-size touch target: it's the only way back to the list. */
-.detail-back-btn {
-  max-width: 100%;
-  min-height: 44px;
-  padding-inline: 12px;
-  font-size: 1rem;
-  font-weight: 500;
-  text-transform: none;
-  letter-spacing: normal;
-}
-
-.detail-back-btn :deep(.v-btn__prepend .v-icon) {
-  font-size: 24px;
-}
-
-.detail-back-btn :deep(.v-btn__content) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: block;
 }
 
 /* Draggable divider between the table and the editor */

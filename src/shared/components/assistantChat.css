@@ -13,6 +13,14 @@
 
 .assistant-fab {
   border-radius: 50% !important;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+/* Out of the way while the page is being read downward (see `tucked`). */
+.assistant-fab--tucked {
+  transform: translateY(120px);
+  opacity: 0 !important;
+  pointer-events: none;
 }
 
 /* On a phone the launcher sat on top of the text being read: smaller, tucked

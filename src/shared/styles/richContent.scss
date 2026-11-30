@@ -3,6 +3,23 @@
 // Colours come from the Vuetify theme tokens in plugins/vuetify.ts, so every
 // rule here works in light and dark mode without a second copy.
 
+// Vazirmatn for Persian/Arabic script only (unicode-range): the system fonts
+// draw it thin and cramped. Latin text never loads it and keeps its font.
+@font-face {
+  font-family: 'Vazirmatn Arabic';
+  src: url('@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+// Vuetify's font is Roboto (not loaded, so the system sans-serif); Vazirmatn
+// goes in front of it and only ever draws Persian script.
+html .v-application {
+  font-family: 'Vazirmatn Arabic', Roboto, sans-serif;
+}
+
 $text-tones: (
   'blue': inkBlue,
   'green': inkGreen,
@@ -86,6 +103,18 @@ $latex-colors: (
   td {
     unicode-bidi: plaintext;
     text-align: start;
+  }
+
+  // Inside a list or table that has a direction (BlockDirection), every item
+  // and cell lines up with it, even one whose text is in the other script.
+  [dir='rtl'] :is(li, th, td),
+  [dir='rtl'] :is(li, th, td) p {
+    text-align: right;
+  }
+
+  [dir='ltr'] :is(li, th, td),
+  [dir='ltr'] :is(li, th, td) p {
+    text-align: left;
   }
 
   .math-node:not(.math-node--block),
