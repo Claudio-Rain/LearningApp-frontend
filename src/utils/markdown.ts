@@ -208,9 +208,21 @@ const blockTokens = (tokens: Token[] = []): JSONContent[] => {
       case 'heading':
         out.push({ type: 'heading', attrs: { level: (t as Tokens.Heading).depth }, content: inlineTokens((t as Tokens.Heading).tokens) })
         break
-      case 'paragraph':
-        out.push(paragraph((t as Tokens.Paragraph).tokens))
+      case 'paragraph': {
+        // A paragraph that is only images (![alt](src), on one or more lines)
+        // becomes image nodes; the viewer and editor draw them as pictures.
+        const inner = (t as Tokens.Paragraph).tokens ?? []
+        const images = inner.filter((x): x is Tokens.Image => x.type === 'image')
+        const onlyImages = images.length > 0 &&
+          inner.every(x => x.type === 'image' || (x.type === 'text' && !x.raw.trim()) || x.type === 'br')
+        if (onlyImages) {
+          for (const img of images)
+            out.push({ type: 'image', attrs: { src: img.href, alt: img.text || null, title: img.title || null } })
+        } else {
+          out.push(paragraph(inner))
+        }
         break
+      }
       case 'text': {
         const tt = t as Tokens.Text
         out.push(paragraph(tt.tokens ?? [{ type: 'text', raw: tt.text, text: tt.text } as Token]))

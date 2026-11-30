@@ -1,7 +1,7 @@
 // Plain text that may hold $...$ math, as HTML: what list rows, flashcard
 // fronts and plot titles show instead of raw dollar signs and backslashes.
 
-import katex from 'katex'
+import katex from '@/utils/katex'
 import { repairLatex } from './latex'
 
 export { repairLatex }

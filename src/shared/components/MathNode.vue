@@ -54,7 +54,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { TextSelection } from '@tiptap/pm/state'
-import katex from 'katex'
+import katex from '@/utils/katex'
 import 'katex/dist/katex.min.css'
 import { repairLatex } from '@/utils/latex'
 
