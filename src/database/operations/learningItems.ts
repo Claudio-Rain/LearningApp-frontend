@@ -3,6 +3,7 @@ import type { ItemLabelPatch, LearningItem } from '../types'
 import * as local from '../local'
 import * as remote from '../remote'
 import { planLearningItemsPull } from '../sync/mergeLearningItems'
+import { itemCountFixes } from '../sync/itemCounts'
 
 async function applyPull(collectionIds: ReadonlySet<string>, remoteItems: LearningItem[]) {
   await local.reconcileLearningItems(localItems =>
@@ -31,9 +32,16 @@ export async function pullAllLearningItems() {
     if (collectionIds.size === 0) return
     const remoteItems = (await remote.getAllLearningItems()).filter(i => collectionIds.has(i.collectionId))
     await applyPull(collectionIds, remoteItems)
+    await fixItemCounts()
   } catch (err) {
     console.error('Failed to pull learning items:', err)
   }
+}
+
+// Local-only correction (syncStatus is kept, nothing is pushed): see itemCountFixes.
+async function fixItemCounts() {
+  const fixes = itemCountFixes(await local.getCollections(), await local.getAllLearningItems())
+  for (const col of fixes) await local.updateCollection(col)
 }
 
 export async function createLearningItem(data: Omit<LearningItem, 'id' | 'syncStatus'>) {
