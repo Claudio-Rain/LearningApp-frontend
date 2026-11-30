@@ -4,6 +4,7 @@ import * as local from '../local'
 import * as remote from '../remote'
 import { removeLearningItem } from './learningItems'
 import { subCollectionsOf } from '../../utils/subCollections'
+import { vanishedIds } from '../sync/vanished'
 
 export async function pullCollections() {
   try {
@@ -22,6 +23,19 @@ export async function pullCollections() {
       if (!localCol || isAfter(parseISO(remoteCol.lastModified), parseISO(localCol.lastModified))) {
         await local.updateCollection({ ...remoteCol, id: remoteCol.remoteId || remoteCol.id })
       }
+    }
+
+    // Collections deleted on the server (from another device or directly in the
+    // database) leave the local cache too, with their synced items.
+    const gone = vanishedIds(localCollections, new Set(remoteCollections.map(c => c.remoteId || c.id)))
+    if (gone.length) {
+      const goneSet = new Set(gone)
+      const orphans = vanishedIds(
+        (await local.getAllLearningItems()).filter(i => goneSet.has(i.collectionId)),
+        new Set(),
+      )
+      for (const id of orphans) await local.deleteLearningItem(id)
+      for (const id of gone) await local.deleteCollection(id)
     }
   } catch (err) {
     console.error('Failed to pull collections:', err)

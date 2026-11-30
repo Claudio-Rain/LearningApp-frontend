@@ -3,6 +3,7 @@ import type { Category } from '../types'
 import * as local from '../local'
 import * as remote from '../remote'
 import { editCollection } from './collections'
+import { vanishedIds } from '../sync/vanished'
 
 export async function pullCategories() {
   try {
@@ -21,6 +22,10 @@ export async function pullCategories() {
         await local.updateCategory({ ...remoteCat, id: remoteCat.remoteId || remoteCat.id })
       }
     }
+
+    // Categories deleted on the server leave the local cache too.
+    for (const id of vanishedIds(localCategories, new Set(remoteCategories.map(c => c.remoteId || c.id))))
+      await local.deleteCategory(id)
   } catch (err) {
     console.error('Failed to pull categories:', err)
   }
