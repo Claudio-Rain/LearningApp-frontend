@@ -219,3 +219,24 @@ describe('fillValues', () => {
     expect(texts).toContain('shadow 2.00')
   })
 })
+
+describe('vector plots that follow a slider', () => {
+  const spec = parsePlotSpec(
+    'vector: 3, 0 "a"\nvector: 2*cos(t*pi/180), 2*sin(t*pi/180) "b"\nvector: 2*cos(t*pi/180), 0 "shadow"\nslider: t = 60, 0..180'
+  )!
+
+  it('frame every position the slider can reach, not only the start', () => {
+    const built = buildPlot(spec, 760, 460)
+    const x = 'options' in built ? built.options.xAxis!.domain! : [0, 0]
+    // At 180°, b points to x = -2.
+    expect(x[0]).toBeLessThanOrEqual(-2)
+  })
+
+  it('keep a label off another arrow running under it', () => {
+    const built = buildPlot(spec, 760, 460)
+    const data = 'options' in built ? (built.options.data ?? []) : []
+    const shadow = data.find((d) => (d as { text?: string }).text === 'shadow') as { location: [number, number] }
+    // Not sitting on the x-axis line that a runs along.
+    expect(Math.abs(shadow.location[1])).toBeGreaterThan(0.05)
+  })
+})

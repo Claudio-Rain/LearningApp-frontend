@@ -392,6 +392,22 @@ const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: numbe
     return data
   })
 
+/**
+ * Mark every arrow's shaft as taken before any label is placed, so a label
+ * ("shadow") never sits on top of another arrow running underneath it.
+ */
+const reserveShafts = (arrows: Arrow[], s: Scales, placer: Placer) => {
+  for (const a of arrows) {
+    const [p0x, p0y, p1x, p1y] = [s.px(a.ox), s.py(a.oy), s.px(a.tx), s.py(a.ty)]
+    const steps = Math.ceil(Math.hypot(p1x - p0x, p1y - p0y) / 6)
+    if (!Number.isFinite(steps)) continue
+    for (let k = 0; k <= steps; k++) {
+      const [x, y] = [p0x + ((p1x - p0x) * k) / steps, p0y + ((p1y - p0y) * k) / steps]
+      placer.reserve({ x1: x - 2, y1: y - 2, x2: x + 2, y2: y + 2 })
+    }
+  }
+}
+
 // --- angle marks ------------------------------------------------------------------
 
 /** Pixels from the corner to an angle's arc, and from the arc to its name. */
@@ -465,13 +481,38 @@ const lineAnnotations = (spec: PlotSpec): FunctionPlotAnnotation[] => [
  * whole plot under it. A plot of only vectors, with no ranges given, gets
  * equal units on both axes.
  */
+const SWEEP_SAMPLES = 12
+
+/**
+ * The arrows at the sliders' starting values and as each slider sweeps its
+ * range (the others at their start), so the frame has room for wherever a
+ * slider can take an arrow: b swinging to 180° stays in sight.
+ */
+const sweptArrows = (spec: PlotSpec): Arrow[] => {
+  const vectors = spec.vectors ?? []
+  const at = (values: Scope) => {
+    try {
+      return arrowsAt(vectors, scopeFor(spec, values)).filter(a => [a.ox, a.oy, a.tx, a.ty].every(Number.isFinite))
+    } catch {
+      return []
+    }
+  }
+  return [
+    ...at({}),
+    ...(spec.params ?? []).flatMap(p =>
+      Array.from({ length: SWEEP_SAMPLES + 1 }, (_, k) => at({ [p.name]: p.min + ((p.max - p.min) * k) / SWEEP_SAMPLES })).flat()
+    ),
+  ]
+}
+
 const plotDomains = (spec: PlotSpec, fns: string[], sequence: boolean[], w: number, h: number): [Range, Range] => {
   const startArrows = arrowsAt(spec.vectors ?? [], scopeFor(spec))
   if (startArrows.length && !fns.length && !spec.xDomain && !spec.yDomain) {
     const marks = spec.points ?? []
+    const reach = sweptArrows(spec)
     return equalScaleDomains(
-      [0, ...startArrows.flatMap(a => [a.ox, a.tx]), ...marks.map(p => p.x)],
-      [0, ...startArrows.flatMap(a => [a.oy, a.ty]), ...marks.map(p => p.y)],
+      [0, ...reach.flatMap(a => [a.ox, a.tx]), ...marks.map(p => p.x)],
+      [0, ...reach.flatMap(a => [a.oy, a.ty]), ...marks.map(p => p.y)],
       w,
       h
     )
@@ -538,9 +579,11 @@ export const buildPlot = (spec: PlotSpec, width: number, height: number, values:
     data[0]!.derivative = { fn: scope => slope(f0, Number(scope.x)), x0, updateOnMouseMove: true }
   }
 
+  const arrows = arrowsAt(vectors, scope)
+  reserveShafts(arrows, s, placer)
   data.push(
     ...pointData(spec, s, placer, scope),
-    ...arrowData(arrowsAt(vectors, scope), s, placer, fns.length),
+    ...arrowData(arrows, s, placer, fns.length),
     ...arcData(spec, s, placer, scope),
     ...lineLabelData(spec, s, placer)
   )

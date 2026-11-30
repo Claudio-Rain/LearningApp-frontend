@@ -173,8 +173,11 @@
           </button>
         </span>
       </label>
+      <!-- Hidden, not removed, at the starting values: if it came and went,
+           the slider beside it would change width and jump under the pointer. -->
       <button
-        v-if="slidersMoved"
+        :style="{ visibility: slidersMoved ? 'visible' : 'hidden' }"
+        :tabindex="slidersMoved ? 0 : -1"
         type="button"
         class="fplot__tool fplot__tool--text fplot__slider-reset"
         title="Back to the starting values"
