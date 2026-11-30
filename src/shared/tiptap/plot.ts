@@ -11,6 +11,7 @@ import { Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
 import FunctionPlotNode from '../components/FunctionPlotNode.vue'
 import {
   plotSpecToText,
+  type PlotArc,
   type PlotLine,
   type PlotParam,
   type PlotPoint,
@@ -61,6 +62,7 @@ export const FunctionPlot = Node.create({
     area: jsonAttr<[number, number] | null>('area', null),
     params: jsonAttr<PlotParam[] | null>('params', null),
     vectors: jsonAttr<PlotVector[] | null>('vectors', null),
+    arcs: jsonAttr<PlotArc[] | null>('arcs', null),
     polygons: jsonAttr<PlotPolygon[] | null>('polygons', null),
     view: jsonAttr<[number, number] | null>('view', null),
   }),

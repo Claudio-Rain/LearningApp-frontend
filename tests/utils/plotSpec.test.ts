@@ -264,6 +264,23 @@ describe('3D plots', () => {
   })
 })
 
+describe('angle arcs', () => {
+  it('reads an arc around the origin or a point, and round-trips', () => {
+    const text = 'vector: 3, 0 "a"\narc: 0, t*pi/180 "θ"\narc: 0, pi/2 at 2, 0\nslider: t = 60, 0..180 "θ (°)"'
+    const spec = parsePlotSpec(text)!
+    expect(spec.arcs).toEqual([
+      { from: '0', to: 't*pi/180', label: 'θ' },
+      { from: '0', to: 'pi/2', atX: 2, atY: 0 },
+    ])
+    expect(parsePlotSpec(plotSpecToText(spec))).toEqual(spec)
+    expect(is3D(spec)).toBe(false)
+  })
+
+  it('drops a malformed arc instead of reading it as a function', () => {
+    expect(parsePlotSpec('x^2\narc: 1')!.functions).toEqual(['x^2'])
+  })
+})
+
 describe('vector components in brackets', () => {
   it('unwraps only brackets around the whole pair', () => {
     expect(parsePlotSpec('vector: [4, 2]')!.vectors).toEqual([{ x: '4', y: '2' }])

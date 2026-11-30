@@ -13,6 +13,7 @@ import {
   isSequence,
   normalizeExpression,
   plainLabel,
+  type PlotArc,
   type PlotSpec,
   type PlotVector,
 } from '@/utils/plotSpec'
@@ -368,6 +369,58 @@ const arrowData = (arrows: Arrow[], s: Scales, placer: Placer, firstColor: numbe
     return data
   })
 
+// --- angle marks ------------------------------------------------------------------
+
+/** Pixels from the corner to an angle's arc, and from the arc to its name. */
+export const ARC_PX = 30
+const ARC_LABEL_GAP = 12
+
+/** The angles an arc spans at the sliders' values, or null when it can't be drawn. */
+export const arcAngles = (arc: PlotArc, scope: Scope): [number, number] | null => {
+  try {
+    const [a0, a1] = [valueOf(arc.from, scope), valueOf(arc.to, scope)]
+    return Number.isFinite(a0) && Number.isFinite(a1) && Math.abs(a1 - a0) > 1e-6 ? [a0, a1] : null
+  } catch {
+    return null
+  }
+}
+
+/** Each arc as a thin polyline around its corner, its name just outside the middle. */
+const arcData = (spec: PlotSpec, s: Scales, placer: Placer, scope: Scope): FunctionPlotDatum[] =>
+  (spec.arcs ?? []).flatMap(arc => {
+    const angles = arcAngles(arc, scope)
+    if (!angles) return []
+    const [a0, a1] = angles
+    const [cx, cy] = [s.px(arc.atX ?? 0), s.py(arc.atY ?? 0)]
+    const steps = Math.max(8, Math.ceil(Math.abs(a1 - a0) * 20))
+    // Screen y grows downwards, so the angle turns the other way in pixels.
+    const at = (a: number, r: number) => [s.vx(cx + r * Math.cos(a)), s.vy(cy - r * Math.sin(a))]
+    const points = Array.from({ length: steps + 1 }, (_, k) => at(a0 + ((a1 - a0) * k) / steps, ARC_PX))
+    const data: FunctionPlotDatum[] = [
+      {
+        fnType: 'points',
+        graphType: 'polyline',
+        points,
+        color: MARK_COLOR,
+        skipTip: true,
+        attr: { 'stroke-width': '1.75' },
+      } as FunctionPlotDatum,
+    ]
+    if (arc.label) {
+      const mid = (a0 + a1) / 2
+      const text = plainLabel(fillValues(arc.label, scope))
+      // Left of the corner the name grows leftwards, so it never covers the arc.
+      const spot = (r: number): Spot => ({
+        px: cx + r * Math.cos(mid),
+        py: cy - r * Math.sin(mid) + 5,
+        anchor: Math.cos(mid) >= -0.2 ? 'start' : 'end',
+      })
+      const placed = placer.place(text, [spot(ARC_PX + ARC_LABEL_GAP - 6), spot(ARC_PX + ARC_LABEL_GAP + 6), spot(ARC_PX - 16)], true)
+      if (placed) data.push(textDatum(s, placed, text, MARK_COLOR, 'currentColor'))
+    }
+    return data
+  })
+
 const lineAnnotations = (spec: PlotSpec): FunctionPlotAnnotation[] => [
   ...(spec.area ? [{ x: spec.area[0] }, { x: spec.area[1] }] : []),
   ...(spec.lines ?? []).map(l => (l.axis === 'x' ? { x: l.at } : { y: l.at })),
@@ -455,6 +508,7 @@ export const buildPlot = (spec: PlotSpec, width: number, height: number, values:
   data.push(
     ...pointData(spec, s, placer, scope),
     ...arrowData(arrowsAt(vectors, scope), s, placer, fns.length),
+    ...arcData(spec, s, placer, scope),
     ...lineLabelData(spec, s, placer)
   )
 

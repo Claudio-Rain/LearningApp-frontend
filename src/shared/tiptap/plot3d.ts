@@ -12,8 +12,17 @@
 // straight at the camera becomes ⊙ (or ⊗ away from it), and things are
 // painted far to near.
 
-import { plainLabel, type PlotSpec } from '@/utils/plotSpec'
-import { COLORS, FONT_PX, fillValues, scopeFor, textWidth, valueOf } from './plotDraw'
+import { plainLabel, type PlotArc, type PlotSpec } from '@/utils/plotSpec'
+import {
+  ARC_PX,
+  COLORS,
+  FONT_PX,
+  arcAngles,
+  fillValues,
+  scopeFor,
+  textWidth,
+  valueOf
+} from './plotDraw'
 
 export type Vec3 = [number, number, number]
 
@@ -29,6 +38,7 @@ export const DEFAULT_VIEW: View = { azimuth: 35, elevation: 20 }
 // One colour for every face: the sides of a box should read as one box.
 const FACE_COLOR = '#FFB300'
 const POINT_COLOR = '#90A4AE'
+const ARC_COLOR = '#B0BEC5'
 
 export type Shape =
   | {
@@ -122,7 +132,12 @@ const contentOf = (spec: PlotSpec, scope: Scope): Content | { error: string } =>
     }
     if (![...from, ...d].every(Number.isFinite))
       return { error: `“vector: ${v.x}, ${v.y}” — not a number` }
-    arrows.push({ from, to: add(from, d), label: fillValues(v.label ?? '', scope), color: COLORS[i % COLORS.length]! })
+    arrows.push({
+      from,
+      to: add(from, d),
+      label: fillValues(v.label ?? '', scope),
+      color: COLORS[i % COLORS.length]!
+    })
   }
   return {
     arrows,
@@ -158,7 +173,10 @@ const reachablePoints = (spec: PlotSpec): Vec3[] | null => {
   if ('error' in start) return null
   const swept = (spec.params ?? []).flatMap((p) =>
     Array.from({ length: SLIDER_SAMPLES + 1 }, (_, k) => {
-      const c = contentOf(spec, scopeFor(spec, { [p.name]: p.min + ((p.max - p.min) * k) / SLIDER_SAMPLES }))
+      const c = contentOf(
+        spec,
+        scopeFor(spec, { [p.name]: p.min + ((p.max - p.min) * k) / SLIDER_SAMPLES })
+      )
       return 'error' in c ? [] : contentPoints(c)
     }).flat()
   )
@@ -403,7 +421,13 @@ const drawAxes = (pt: Painter, { step, axisLo, axisHi }: Extent) => {
     const e = pt.project(along(axisHi[k]!))
     const len = Math.hypot(e.x - o.x, e.y - o.y)
     const [ux, uy] = len > 1 ? [(e.x - o.x) / len, (e.y - o.y) / len] : [0, -1]
-    pt.place(name, [{ x: e.x + ux * 10, y: e.y + uy * 10 + 5, anchor: 'middle' }], 'currentColor', 15, 0.8)
+    pt.place(
+      name,
+      [{ x: e.x + ux * 10, y: e.y + uy * 10 + 5, anchor: 'middle' }],
+      'currentColor',
+      15,
+      0.8
+    )
     // An axis seen end-on has no room for numbers.
     if (len / (axisHi[k]! / step) < 18) continue
     const first = Math.ceil(axisLo[k]! / step + 0.3)
@@ -411,7 +435,14 @@ const drawAxes = (pt: Painter, { step, axisLo, axisHi }: Extent) => {
     for (let i = first; i <= last; i++) {
       if (i === 0) continue
       const t = pt.project(along(i * step))
-      pt.text({ x: t.x - uy * 10, y: t.y + ux * 10 + 4, anchor: 'middle' }, fmt(i * step), 'currentColor', 11, 400, 0.55)
+      pt.text(
+        { x: t.x - uy * 10, y: t.y + ux * 10 + 4, anchor: 'middle' },
+        fmt(i * step),
+        'currentColor',
+        11,
+        400,
+        0.55
+      )
     }
   }
 }
@@ -508,6 +539,34 @@ const labelFace = (pt: Painter, corners: Projected[], label: string, color: stri
   )
 }
 
+/** An angle mark on the floor (the xy-plane), its name just outside the middle. */
+const drawArc = (pt: Painter, arc: PlotArc, scope: Scope, scale: number) => {
+  const angles = arcAngles(arc, scope)
+  if (!angles) return
+  const [a0, a1] = angles
+  const [cx, cy] = [arc.atX ?? 0, arc.atY ?? 0]
+  // About ARC_PX on screen, whatever the zoom.
+  const r = (ARC_PX * 1.3) / scale
+  const at = (a: number, radius: number) =>
+    pt.project([cx + radius * Math.cos(a), cy + radius * Math.sin(a), 0])
+  const steps = Math.max(8, Math.ceil(Math.abs(a1 - a0) * 20))
+  for (let k = 0; k < steps; k++) {
+    const [p, q] = [at(a0 + ((a1 - a0) * k) / steps, r), at(a0 + ((a1 - a0) * (k + 1)) / steps, r)]
+    pt.flatLine(p, q, ARC_COLOR, 1.75)
+  }
+  if (!arc.label) return
+  const mid = (a0 + a1) / 2
+  const [near, far] = [at(mid, r * 1.45), at(mid, r * 1.8)]
+  pt.place(
+    plainLabel(fillValues(arc.label, scope)),
+    [
+      { x: near.x, y: near.y + 5, anchor: 'middle' },
+      { x: far.x, y: far.y + 5, anchor: 'middle' }
+    ],
+    ARC_COLOR
+  )
+}
+
 const meanDepth = (ps: Projected[]) => ps.reduce((s, p) => s + p.depth, 0) / ps.length
 
 /**
@@ -548,6 +607,7 @@ export const buildScene3D = (
   for (const a of [...content.arrows].sort((a, b) => depthOf(a) - depthOf(b))) drawArrow(pt, a)
   for (const p of content.points) drawPoint(pt, p)
   for (const f of faces) if (f.label) labelFace(pt, f.projected, f.label, f.color)
+  for (const arc of spec.arcs ?? []) drawArc(pt, arc, scopeFor(spec, values), frame.scale)
 
   return { shapes: [...pt.shapes, ...pt.labels] }
 }

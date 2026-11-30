@@ -55,6 +55,19 @@ export interface PlotPoint {
   label?: string
 }
 
+/**
+ * An angle mark: an arc from angle `from` to angle `to` (radians,
+ * expressions that may use sliders), around (atX, atY) or the origin, in the
+ * xy-plane, with its name at the middle.
+ */
+export interface PlotArc {
+  from: string
+  to: string
+  atX?: number
+  atY?: number
+  label?: string
+}
+
 /** A shaded flat face in a 3D plot, through these corners in order. */
 export interface PlotPolygon {
   points: [number, number, number][]
@@ -116,6 +129,8 @@ export interface PlotSpec {
   params?: PlotParam[]
   /** Arrows, e.g. two vectors and their sum. */
   vectors?: PlotVector[]
+  /** Angle marks between arrows. */
+  arcs?: PlotArc[]
   /** Shaded faces; 3D only. */
   polygons?: PlotPolygon[]
   /** 3D camera: azimuth and elevation in degrees. */
@@ -146,6 +161,9 @@ export const MAX_PARAMS = 4
 
 /** Arrows in one plot: two vectors, their sum, a projection and a couple more. */
 export const MAX_VECTORS = 6
+
+/** Angle marks in one plot. */
+export const MAX_ARCS = 3
 
 /** Faces in a 3D plot: enough for the six sides of a box. */
 export const MAX_POLYGONS = 6
@@ -457,6 +475,25 @@ const applyPolygon = (spec: PlotSpec, line: string): boolean => {
   return true
 }
 
+const ARC_SETTING = /^(arc|arco|angle|ángulo|angulo)\s*[:=]\s*(.+)$/i
+const ARC_AT = /\s+(?:at|en)\s+/i
+
+/** "arc: 0, t*pi/180 at 2, 0 "θ"": an angle mark from one angle to another. */
+const applyArc = (spec: PlotSpec, line: string): boolean => {
+  const m = ARC_SETTING.exec(line)
+  if (!m) return false
+  const [body, label] = splitLabel(m[2]!)
+  const [anglesText, atText] = body.split(ARC_AT)
+  const angles = splitTopLevel(unwrap(anglesText ?? ''))
+  const at = atText === undefined ? null : parsePair(atText)
+  const arcs = (spec.arcs ??= [])
+  if (angles.length === 2 && angles.every(Boolean) && (atText === undefined || at) && arcs.length < MAX_ARCS) {
+    arcs.push({ from: angles[0]!, to: angles[1]!, ...(at && { atX: at[0], atY: at[1] }), ...(label && { label }) })
+  }
+  if (!arcs.length) delete spec.arcs
+  return true
+}
+
 const VIEW_SETTING = /^(view|vista|camera|cámara)\s*[:=]\s*(.+)$/i
 
 /** "view: 35, 20": the 3D camera's azimuth and elevation, in degrees. */
@@ -485,6 +522,7 @@ const applySetting = (spec: PlotSpec, line: string): boolean => {
     applySlider(spec, line) ||
     applyVector(spec, line) ||
     applyPolygon(spec, line) ||
+    applyArc(spec, line) ||
     applyView(spec, line)
   )
 }
@@ -557,8 +595,12 @@ export const vectorLines = (spec: Pick<PlotSpec, 'vectors'>): string[] =>
     return `vector: ${v.x}, ${v.y}${z}${from}${quote(v.label)}`
   })
 
-/** The polygon and view lines of a 3D spec. */
-export const spaceLines = (spec: Pick<PlotSpec, 'polygons' | 'view'>): string[] => [
+/** The arc, polygon and view lines of a spec. */
+export const spaceLines = (spec: Pick<PlotSpec, 'arcs' | 'polygons' | 'view'>): string[] => [
+  ...(spec.arcs ?? []).map(a => {
+    const at = a.atX !== undefined && a.atY !== undefined ? ` at ${formatNumber(a.atX)}, ${formatNumber(a.atY)}` : ''
+    return `arc: ${a.from}, ${a.to}${at}${quote(a.label)}`
+  }),
   ...(spec.polygons ?? []).map(
     p => `polygon: ${p.points.map(c => c.map(formatNumber).join(', ')).join('; ')}${quote(p.label)}`
   ),

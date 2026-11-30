@@ -46,7 +46,9 @@ const PLOT_GUIDE =
   `never radians. Show the number the picture is about live: "{=expression}" in the title or ` +
   `a label is replaced by its value as the slider moves, e.g. "title: $\\vec{a}\\cdot\\vec{b}=3\\times` +
   `{=2*cos(t*pi/180)}={=6*cos(t*pi/180)}$". Prefer one plot where the reader moves the vectors and ` +
-  `reads the value over a separate graph of the value against the angle.\n` +
+  `reads the value over a separate graph of the value against the angle. Mark the angle itself ` +
+  `with "arc: 0, t*pi/180 \\"θ\\"" (from one angle to another, in radians, around the origin; ` +
+  `"arc: 0, t*pi/180 at 2, 0 \\"θ\\"" around another corner; in 3D it lies on the xy-plane).\n` +
   `- VECTORS (physics, linear algebra): "vector: 3, 1 \\"a\\"" draws an arrow from the origin with ` +
   `those components; "vector: 1, 2 from 3, 1 \\"b\\"" starts it at (3, 1), for tip-to-tail sums, ` +
   `parallelograms, projections or a force applied at a point. Components may use sliders, e.g. ` +

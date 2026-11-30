@@ -218,7 +218,8 @@
         <code>vector: 1, 2 from 3, 1</code> starts it at (3, 1). A plot of only vectors needs no function.
         A third component (<code>vector: 3, 1, 2</code>, <code>point: 1, 0, 2 "A"</code>) makes it a 3D plot you can
         rotate; there <code>polygon: 0,0,0; 3,1,0; 4,3,0; 1,2,0</code> shades a face and
-        <code>view: 35, 20</code> sets the camera (azimuth, elevation in degrees). <code>{=6*cos(t)}</code> in the
+        <code>view: 35, 20</code> sets the camera (azimuth, elevation in degrees). <code>arc: 0, t "θ"</code> marks the angle from 0 to t (radians) at the origin, or
+        elsewhere with <code>at 2, 0</code>. <code>{=6*cos(t)}</code> in the
         title or a label shows that value live as the sliders move.
       </p>
       <div class="fplot__actions">
@@ -281,6 +282,7 @@ const saved = computed<PlotSpec>(() => {
     area: a.area ?? null,
     params: a.params ?? undefined,
     vectors: a.vectors ?? undefined,
+    arcs: a.arcs ?? undefined,
     polygons: a.polygons ?? undefined,
     view: a.view ?? null,
   }
@@ -326,6 +328,7 @@ const draftSpec = computed<PlotSpec>(() => {
     area: rangeFrom(draft.areaFrom, draft.areaTo),
     params: parsed?.params,
     vectors: parsed?.vectors,
+    arcs: parsed?.arcs,
     polygons: parsed?.polygons,
     view: parsed?.view ?? null,
   }
@@ -387,6 +390,7 @@ function commit() {
     area: s.area ?? null,
     params: s.params ?? null,
     vectors: s.vectors ?? null,
+    arcs: s.arcs ?? null,
     polygons: s.polygons ?? null,
     view: s.view ?? null,
   })

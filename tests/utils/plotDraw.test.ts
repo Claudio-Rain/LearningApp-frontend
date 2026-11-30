@@ -190,6 +190,15 @@ describe('fillValues', () => {
     expect(fillValues('{=3 +}', {})).toBe('?')
   })
 
+  it('draws an angle arc with its name, and none for a zero angle', () => {
+    const textsAt = (t: number) => {
+      const built = buildPlot(parsePlotSpec('vector: 3, 0\narc: 0, t "θ"\nslider: t = 1, 0..3')!, 760, 460, { t })
+      return 'options' in built ? (built.options.data ?? []).map((d) => (d as { text?: string }).text) : []
+    }
+    expect(textsAt(1)).toContain('θ')
+    expect(textsAt(0)).not.toContain('θ')
+  })
+
   it('fills vector labels in the drawn plot', () => {
     const spec = parsePlotSpec('vector: 2*cos(t), 0 "shadow {=2*cos(t)}"\nslider: t = 0, 0..3')!
     const built = buildPlot(spec, 760, 460)

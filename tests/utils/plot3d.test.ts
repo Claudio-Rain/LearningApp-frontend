@@ -85,6 +85,11 @@ describe('buildScene3D', () => {
     expect(at(0)).not.toEqual(at(2))
   })
 
+  it('draws an angle arc on the floor', () => {
+    const shapes = sceneOf('vector: 2, 0, 0 "a"\nvector: 0, 2, 0 "b"\narc: 0, pi/2 "θ"')
+    expect(texts(shapes)).toContain('θ')
+  })
+
   it('reports a bad component instead of throwing', () => {
     const spec = parsePlotSpec('vector: 3 +, 1, 0')!
     const scene = buildScene3D(spec, W, H, DEFAULT_VIEW, { target: [0, 0, 0], scale: 40 })
