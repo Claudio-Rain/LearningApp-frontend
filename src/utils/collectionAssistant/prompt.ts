@@ -2,7 +2,7 @@
 // and (for small collections) how every item's full content is embedded.
 
 import { extractText } from '../claude'
-import { RICH_FORMAT_GUIDE } from '../claude/format'
+import { ANSWER_SHAPE_GUIDE, RICH_FORMAT_GUIDE } from '../claude/format'
 import { ITEM_LABEL_DEFS, ITEM_LABEL_KINDS, LABEL_LEVELS, labelText } from '../itemLabels'
 import type { AssistantItem, CollectionRef } from './types'
 
@@ -113,7 +113,7 @@ export const buildSystem = (embedded: boolean): string =>
   `- When the user asks for "N exercises/questions", propose exactly N with propose_create_items.\n` +
   `- When new items belong with existing ones ("more questions about git stash"), set after_id to the last of those related items so the new ones land next to them. Leave it out when they don't relate to anything in particular.\n` +
   `- Card titles are plain text by default. Use markdown in a title only when the question is genuinely about code: inline \`code\` for an identifier, or a single fenced code block for a snippet the user must read to answer it. Keep those short, and never put headings, lists, tables or images in a title — a title still has to read as one line in lists and notifications.\n` +
-  `- Card content is rich, not plain text: the app renders LaTeX math, interactive function plots and Mermaid diagrams, so never draw graphs or diagrams as ASCII art. In item content: ${RICH_FORMAT_GUIDE} Titles may hold inline $...$ math too, but never a plot or a diagram.\n` +
+  `- Card content is rich, not plain text: the app renders LaTeX math, interactive function plots and Mermaid diagrams, so never draw graphs or diagrams as ASCII art. In item content: ${RICH_FORMAT_GUIDE} ${ANSWER_SHAPE_GUIDE} Titles may hold inline $...$ math too, but never a plot or a diagram.\n` +
   `- Put every edit you are making into ONE propose_update_items call so the user approves them all at once — never call it repeatedly with a single item each. Cover the whole request in that one call whenever you can; the user approves the batch in one click, so a bigger batch is better for them, and splitting a request across messages costs them more. Only if a request touches more items than the batch limit in the state message, do that many per message (more than that overruns the reply limit and the whole batch is lost), say how many are left, and continue when the user asks.\n` +
   `- To set labels, use propose_label_items, NOT propose_update_items — it leaves the card's text alone, and the batch limit above does not apply to it, so label every item you mean to label in one call.\n` +
   `- To change the order, use propose_reorder_items (one call for the whole new order), never propose_update_items — the order isn't part of a card's text.\n` +

@@ -22,9 +22,16 @@
     <div
       ref="frame"
       class="fplot__frame"
+      :class="{ 'fplot__frame--on-tip': hovered !== null }"
+      :data-hl="highlight ?? undefined"
       contenteditable="false"
       @click.stop
       @wheel.capture="onWheel"
+      @pointerdown.capture="onFramePointerDown"
+      @pointermove="onFramePointerMove"
+      @pointerup="onFramePointerUp"
+      @pointercancel="onFramePointerUp"
+      @touchstart.capture="onFrameTouchStart"
     >
       <div v-show="!space" ref="target" class="fplot__target" />
 
@@ -44,6 +51,7 @@
         <template v-for="(s, i) in shapes3d" :key="i">
           <line
             v-if="s.kind === 'line'"
+            :data-c="colorIndex(s.color)"
             :x1="s.x1"
             :y1="s.y1"
             :x2="s.x2"
@@ -56,6 +64,7 @@
           />
           <polygon
             v-else-if="s.kind === 'polygon'"
+            :data-c="colorIndex(s.color)"
             :points="s.points"
             :fill="s.color"
             :fill-opacity="s.opacity"
@@ -66,6 +75,7 @@
           />
           <circle
             v-else-if="s.kind === 'circle'"
+            :data-c="colorIndex(s.color)"
             :cx="s.cx"
             :cy="s.cy"
             :r="s.r"
@@ -77,6 +87,7 @@
           <text
             v-else
             class="fplot__text3d"
+            :data-c="colorIndex(s.color)"
             :x="s.x"
             :y="s.y"
             :fill="s.color"
@@ -87,6 +98,22 @@
           >{{ s.text }}</text>
         </template>
       </svg>
+
+      <!-- Tips that can be dragged, and the coordinates of the one under the pointer. -->
+      <template v-if="active && !shownError">
+        <span
+          v-for="h in handles"
+          :key="h.index"
+          class="fplot__handle"
+          :class="{ 'fplot__handle--on': h.index === hovered }"
+          :style="{ left: `${h.x}px`, top: `${h.y}px`, borderColor: h.color }"
+        />
+        <span
+          v-if="hoveredHandle"
+          class="fplot__coords"
+          :style="{ left: `${hoveredHandle.x}px`, top: `${hoveredHandle.y}px`, color: hoveredHandle.color }"
+        >{{ hoveredHandle.text }}</span>
+      </template>
 
       <div v-if="shownError" class="fplot__message fplot__message--error">Couldn't plot {{ shownError }}</div>
       <div v-else-if="!hasPlotContent(shown)" class="fplot__message">Empty plot</div>
@@ -99,7 +126,7 @@
       >
         <span class="fplot__hint">{{
           space ? 'Click to explore · drag to rotate in 3D' : 'Click to explore · drag to move · Ctrl + scroll to zoom'
-        }}</span>
+        }}{{ targets.length ? ' · drag the ringed tips' : '' }}</span>
       </button>
 
       <div class="fplot__tools">
@@ -122,6 +149,15 @@
         <button v-if="viewMoved" type="button" class="fplot__tool fplot__tool--text" title="Back to the original view" @click="draw">
           <v-icon size="16">mdi-restore</v-icon>
           <span>Reset view</span>
+        </button>
+        <button
+          v-if="hasPlotContent(shown) && !shownError"
+          type="button"
+          class="fplot__tool"
+          :title="isFull ? 'Exit full screen' : 'Full screen'"
+          @click.stop="toggleFull"
+        >
+          <v-icon size="16">{{ isFull ? 'mdi-fullscreen-exit' : 'mdi-fullscreen' }}</v-icon>
         </button>
         <button v-if="editable && !editing" type="button" class="fplot__tool" title="Edit plot" @click="startEdit">
           <v-icon size="16">mdi-pencil</v-icon>
@@ -149,6 +185,14 @@
           <!-- eslint-disable-next-line vue/no-v-html -- see the title above -->
           <span v-if="p.label" class="fplot__slider-label" v-html="richTextHtml(sliderLabel(p).name)" />
           <code>{{ sliderLabel(p).symbol ? '' : `${p.name} ` }}= {{ formatValue(valueOf(p), p) }}{{ sliderLabel(p).unit }}</code>
+          <button
+            type="button"
+            class="fplot__play"
+            :title="playing === p.name ? 'Pause' : 'Play: move it on its own'"
+            @click.prevent="togglePlay(p)"
+          >
+            <v-icon size="16">{{ playing === p.name ? 'mdi-pause' : 'mdi-play' }}</v-icon>
+          </button>
         </span>
         <input
           type="range"
@@ -167,7 +211,7 @@
             class="fplot__mark"
             :class="{ 'fplot__mark--on': Math.abs(valueOf(p) - m) < 1e-9 }"
             :style="{ left: markLeft(p, m) }"
-            @click.prevent="values[p.name] = m"
+            @click.prevent="stopPlay(), (values[p.name] = m)"
           >
             {{ formatMark(m) }}{{ sliderLabel(p).unit.trim() === '°' ? '°' : '' }}
           </button>
@@ -278,11 +322,13 @@ import {
   spaceLines,
   vectorLines,
   hasPlotContent,
+  plainLabel,
   type PlotParam,
   type PlotSpec,
 } from '@/utils/plotSpec'
 import { COLORS, buildPlot, fillValues, richTextHtml, scopeFor } from '../tiptap/plotDraw'
-import { DEFAULT_VIEW, buildScene3D, fitFrame, type Frame, type Shape, type View } from '../tiptap/plot3d'
+import { DEFAULT_VIEW, buildScene3D, fitFrame, projector, type Frame, type Shape, type View } from '../tiptap/plot3d'
+import { dragTargets, tipOf, tipText, valueForPointer, type DragTarget, type Vec3 } from '../tiptap/plotDrag'
 
 const props = defineProps(nodeViewProps)
 
@@ -458,6 +504,7 @@ const formatValue = (v: number, p: PlotParam) => {
 const SNAP = 0.025
 
 function setValue(p: PlotParam, event: Event) {
+  stopPlay()
   const v = Number((event.target as HTMLInputElement).value)
   const near = (p.marks ?? []).find(m => Math.abs(m - v) <= (p.max - p.min) * SNAP)
   values[p.name] = near ?? v
@@ -608,7 +655,10 @@ function draw() {
 
   // The frame is capped in CSS, so this keeps a readable ~8:5 shape.
   const plotWidth = width.value - AXIS_GUTTER
-  const height = Math.round(Math.min(460, Math.max(220, width.value * 0.62)))
+  // Full screen: as tall as the screen allows, leaving room for the title and sliders.
+  const height = isFull.value
+    ? Math.max(320, window.innerHeight - 200)
+    : Math.round(Math.min(460, Math.max(220, width.value * 0.62)))
 
   if (is3D(spec)) {
     const start: View = spec.view ? { azimuth: spec.view[0], elevation: spec.view[1] } : DEFAULT_VIEW
@@ -629,7 +679,9 @@ function draw() {
     tameZoom(chart, plotWidth, height)
     chart.on('zoom', () => {
       viewMoved.value = true
+      updateHandles()
     })
+    nextTick(updateHandles)
   } catch (e) {
     clear()
     error.value = e instanceof Error ? e.message : String(e)
@@ -648,8 +700,219 @@ watch(shown, scheduleDraw, { deep: true })
 watch(values, () => {
   if (!space.value) scheduleDraw()
 })
+watch(scene3d, () => nextTick(updateHandles))
 
 let observer: ResizeObserver | null = null
+
+// --- dragging tips -----------------------------------------------------------
+//
+// A tip that follows a slider can be grabbed: dragging it sets the slider
+// (plotDrag.ts). Handles show where; hovering one shows its coordinates.
+
+const targets = computed(() => dragTargets(shown.value))
+
+interface Handle {
+  index: number
+  x: number
+  y: number
+  color: string
+  text: string
+}
+
+const handles = ref<Handle[]>([])
+/** The vector whose tip the pointer is on (or dragging), for its coordinates. */
+const hovered = ref<number | null>(null)
+const hoveredHandle = computed(() => handles.value.find(h => h.index === hovered.value) ?? null)
+
+/** 3D positions to pixels inside the frame, for what is drawn right now. */
+function screenMap(): ((p: Vec3) => { x: number; y: number }) | null {
+  const f = frame.value
+  if (!f) return null
+  const fr = f.getBoundingClientRect()
+  if (space.value) {
+    const svg = f.querySelector('svg.fplot__space')
+    if (!svg || !frame3d.value) return null
+    const r = svg.getBoundingClientRect()
+    const project = projector(size3d.w, size3d.h, { ...view3d }, frame3d.value)
+    return p => {
+      const q = project(p)
+      return { x: r.left - fr.left + q.x, y: r.top - fr.top + q.y }
+    }
+  }
+  const meta = chart?.meta
+  const svg = target.value?.querySelector('svg')
+  if (!meta?.xScale || !meta.yScale || !svg) return null
+  const r = svg.getBoundingClientRect()
+  const [left, top] = [meta.margin?.left ?? 0, meta.margin?.top ?? 0]
+  const [xs, ys] = [meta.xScale, meta.yScale]
+  return p => ({ x: r.left - fr.left + left + xs(p[0]), y: r.top - fr.top + top + ys(p[1]) })
+}
+
+function updateHandles() {
+  const map = screenMap()
+  const spec = shown.value
+  if (!map || !targets.value.length) {
+    handles.value = []
+    return
+  }
+  const scope = scopeFor(spec, { ...values })
+  // 2D arrows take their colours after the curves'; 3D ones from the first.
+  const offset = space.value ? 0 : spec.functions.length
+  handles.value = targets.value.flatMap(({ index }) => {
+    const v = spec.vectors![index]!
+    const tip = tipOf(v, scope)
+    if (!tip) return []
+    const { x, y } = map(tip)
+    const name = plainLabel(fillValues(v.label ?? '', scope))
+    return [{ index, x, y, color: COLORS[(offset + index) % COLORS.length]!, text: tipText(v, tip, name) }]
+  })
+}
+
+const HIT_PX = 18
+let dragging: DragTarget | null = null
+
+const pointerIn = (event: PointerEvent) => {
+  const r = frame.value!.getBoundingClientRect()
+  return { x: event.clientX - r.left, y: event.clientY - r.top }
+}
+
+const handleNear = (event: PointerEvent) => {
+  const p = pointerIn(event)
+  let best: Handle | null = null
+  let bestD = HIT_PX
+  for (const h of handles.value) {
+    const d = Math.hypot(h.x - p.x, h.y - p.y)
+    if (d <= bestD) [best, bestD] = [h, d]
+  }
+  return best
+}
+
+// Capture phase: a press on a handle never reaches the chart's pan or the
+// 3D rotation underneath.
+function onFramePointerDown(event: PointerEvent) {
+  if (!active.value) return
+  const h = handleNear(event)
+  if (!h) return
+  dragging = targets.value.find(t => t.index === h.index) ?? null
+  if (!dragging) return
+  stopPlay()
+  hovered.value = h.index
+  event.stopPropagation()
+  event.preventDefault() // no compatibility mousedown for d3-zoom either
+  frame.value!.setPointerCapture(event.pointerId)
+}
+
+function onFramePointerMove(event: PointerEvent) {
+  if (dragging) {
+    const map = screenMap()
+    if (!map) return
+    const v = valueForPointer(shown.value, dragging, { ...values }, pointerIn(event), map, SNAP)
+    if (v !== null) values[dragging.param.name] = v
+    return
+  }
+  hovered.value = active.value ? (handleNear(event)?.index ?? null) : null
+}
+
+function onFramePointerUp() {
+  dragging = null
+}
+
+// Touch: d3-zoom listens to touchstart, which a cancelled pointerdown doesn't stop.
+function onFrameTouchStart(event: TouchEvent) {
+  if (dragging) event.stopPropagation()
+}
+
+// --- highlighting from the text ------------------------------------------------
+//
+// Text tinted like an arrow (the {blue:a} of the explanation) highlights that
+// arrow while the pointer is over it: arrows carry data-c, their colour index.
+
+const TONE_INDEX: Record<string, number> = { blue: 0, red: 1, green: 2, orange: 3, purple: 4 }
+const highlight = ref<number | null>(null)
+
+const onToneOver = (event: MouseEvent) => {
+  const tone = (event.target as Element | null)?.closest?.('[data-tone]')
+  if (!tone || !props.editor.view.dom.contains(tone)) {
+    highlight.value = null
+    return
+  }
+  highlight.value = TONE_INDEX[tone.getAttribute('data-tone') ?? ''] ?? null
+}
+
+/** A 3D shape's colour index, when it is an arrow's colour. */
+const colorIndex = (color: string) => {
+  const i = COLORS.indexOf(color)
+  return i < 0 ? undefined : String(i)
+}
+
+// --- play ----------------------------------------------------------------------
+//
+// ▶ sweeps a slider back and forth on its own, pausing a moment at each mark.
+
+const PLAY_SECONDS = 5
+const MARK_PAUSE_MS = 700
+const playing = ref<string | null>(null)
+let playFrame = 0
+let playDir = 1
+let lastTime = 0
+let pauseUntil = 0
+
+function stopPlay() {
+  cancelAnimationFrame(playFrame)
+  playing.value = null
+}
+
+function togglePlay(p: PlotParam) {
+  if (playing.value === p.name) {
+    stopPlay()
+    return
+  }
+  stopPlay()
+  playing.value = p.name
+  playDir = valueOf(p) >= p.max ? -1 : 1
+  lastTime = performance.now()
+  playFrame = requestAnimationFrame(playTick)
+}
+
+function playTick(now: number) {
+  const p = params.value.find(q => q.name === playing.value)
+  if (!p) {
+    stopPlay()
+    return
+  }
+  const dt = Math.min(0.05, (now - lastTime) / 1000)
+  lastTime = now
+  if (now >= pauseUntil) {
+    const from = valueOf(p)
+    let v = from + (playDir * (p.max - p.min) * dt) / PLAY_SECONDS
+    const crossed = (p.marks ?? []).find(m => (from - m) * (v - m) < 0 || (v === m && from !== m))
+    if (crossed !== undefined) {
+      v = crossed
+      pauseUntil = now + MARK_PAUSE_MS
+    }
+    if (v >= p.max) [v, playDir] = [p.max, -1]
+    if (v <= p.min) [v, playDir] = [p.min, 1]
+    values[p.name] = v
+  }
+  playFrame = requestAnimationFrame(playTick)
+}
+
+// --- full screen -------------------------------------------------------------------
+
+const isFull = ref(false)
+
+function toggleFull() {
+  const root = frame.value?.closest('.fplot')
+  if (!root) return
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else void root.requestFullscreen?.()
+}
+
+const onFullscreenChange = () => {
+  isFull.value = !!document.fullscreenElement && !!frame.value && document.fullscreenElement.contains(frame.value)
+  if (isFull.value) active.value = true
+  scheduleDraw()
+}
 
 // --- explore mode ----------------------------------------------------------
 
@@ -679,6 +942,8 @@ onMounted(() => {
   })
   if (frame.value) observer.observe(frame.value)
   document.addEventListener('pointerdown', onPointerDown, true)
+  document.addEventListener('mouseover', onToneOver)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
 
   // A freshly inserted plot has no functions yet: open the form straight away.
   if (editable.value && !hasPlotContent(saved.value)) startEdit()
@@ -688,6 +953,9 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(pending)
   observer?.disconnect()
   document.removeEventListener('pointerdown', onPointerDown, true)
+  document.removeEventListener('mouseover', onToneOver)
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  stopPlay()
   clear()
 })
 </script>
@@ -880,6 +1148,91 @@ onBeforeUnmount(() => {
 
   &__slider-label {
     color: rgba(var(--v-theme-on-surface), 0.85);
+  }
+
+  // A ring on each tip that can be dragged.
+  &__handle {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border: 2px solid;
+    border-radius: 50%;
+    opacity: 0.55;
+    pointer-events: none;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+
+    &--on {
+      opacity: 1;
+      transform: scale(1.35);
+    }
+  }
+
+  &__frame--on-tip {
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  &__coords {
+    position: absolute;
+    transform: translate(12px, -28px);
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgb(var(--v-theme-surface));
+    border: 1px solid rgba(var(--v-theme-on-surface), 0.15);
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  // Text in an arrow's colour is hovered: that arrow stands out, the rest fade.
+  &__frame[data-hl] [data-c] {
+    opacity: 0.22;
+    transition: opacity 0.15s ease;
+  }
+
+  @for $i from 0 through 4 {
+    &__frame[data-hl='#{$i}'] [data-c='#{$i}'] {
+      opacity: 1;
+      stroke-width: 3.5px;
+    }
+  }
+
+  &__play {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-left: auto;
+    border-radius: 50%;
+    border: 1px solid rgba(var(--v-theme-on-surface), 0.2);
+    background: transparent;
+    color: rgb(var(--v-theme-primary));
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(var(--v-theme-primary), 0.1);
+    }
+  }
+
+  // Full screen: the whole plot (title, sliders) fills the screen.
+  &:fullscreen {
+    padding: 20px 28px;
+    overflow: auto;
+    background: rgb(var(--v-theme-surface));
+  }
+
+  &:fullscreen &__frame,
+  &:fullscreen &__title,
+  &:fullscreen &__legend,
+  &:fullscreen &__sliders {
+    max-width: none;
   }
 
   &__marks {
