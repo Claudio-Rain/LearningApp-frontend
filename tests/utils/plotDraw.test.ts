@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { FunctionPlotDatum } from 'function-plot'
-import { FONT_PX, buildPlot, richTextHtml, textWidth } from '@/shared/tiptap/plotDraw'
+import { FONT_PX, buildPlot, fillValues, richTextHtml, textWidth } from '@/shared/tiptap/plotDraw'
 import { parsePlotSpec } from '@/utils/plotSpec'
 
 describe('richTextHtml', () => {
@@ -177,5 +177,23 @@ describe('buildPlot vectors', () => {
   it('skips a zero vector and reports a bad component', () => {
     expect(polylines('vector: 0, 0\nvector: 1, 1')).toHaveLength(2)
     expect('error' in buildPlot(parsePlotSpec('vector: 3 +, 1')!, 760, 460)).toBe(true)
+  })
+})
+
+describe('fillValues', () => {
+  it('replaces each {=expression} with its value at the sliders', () => {
+    expect(fillValues('$a\\cdot b={=6*cos(t*pi/180)}$', { t: 60, pi: Math.PI })).toBe('$a\\cdot b=3.00$')
+  })
+
+  it('leaves LaTeX braces alone, never shows -0.00, and marks a bad expression', () => {
+    expect(fillValues('\\vec{a}: {=cos(t)}', { t: Math.PI / 2 })).toBe('\\vec{a}: 0.00')
+    expect(fillValues('{=3 +}', {})).toBe('?')
+  })
+
+  it('fills vector labels in the drawn plot', () => {
+    const spec = parsePlotSpec('vector: 2*cos(t), 0 "shadow {=2*cos(t)}"\nslider: t = 0, 0..3')!
+    const built = buildPlot(spec, 760, 460)
+    const texts = 'options' in built ? (built.options.data ?? []).map((d) => (d as { text?: string }).text) : []
+    expect(texts).toContain('shadow 2.00')
   })
 })

@@ -4,7 +4,8 @@
 // utils/plotSpec.ts): the expressions and their names, a title, labelled
 // points and guide lines, plus optional ranges, a pointer-following tangent,
 // a shaded area, sliders for parameters the expressions use, and vectors
-// (arrows). FunctionPlotNode.vue draws and edits it.
+// (arrows) — in 3D too, with faces and a camera angle (plot3d.ts).
+// FunctionPlotNode.vue draws and edits it.
 
 import { Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
 import FunctionPlotNode from '../components/FunctionPlotNode.vue'
@@ -13,6 +14,7 @@ import {
   type PlotLine,
   type PlotParam,
   type PlotPoint,
+  type PlotPolygon,
   type PlotSpec,
   type PlotVector,
 } from '@/utils/plotSpec'
@@ -59,6 +61,8 @@ export const FunctionPlot = Node.create({
     area: jsonAttr<[number, number] | null>('area', null),
     params: jsonAttr<PlotParam[] | null>('params', null),
     vectors: jsonAttr<PlotVector[] | null>('vectors', null),
+    polygons: jsonAttr<PlotPolygon[] | null>('polygons', null),
+    view: jsonAttr<[number, number] | null>('view', null),
   }),
 
   parseHTML: () => [{ tag: 'div[data-type="function-plot"]' }],

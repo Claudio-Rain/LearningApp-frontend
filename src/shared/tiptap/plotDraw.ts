@@ -41,7 +41,7 @@ const evaluator = (fn: string, variable: 'x' | 'n', scope: Scope): Fn => {
 }
 
 /** The constants plus each slider's value: `values` where set, else its start. */
-const scopeFor = (spec: PlotSpec, values: Scope = {}): Scope => ({
+export const scopeFor = (spec: PlotSpec, values: Scope = {}): Scope => ({
   ...SCOPE,
   ...Object.fromEntries((spec.params ?? []).map(p => [p.name, values[p.name] ?? p.value])),
 })
@@ -184,7 +184,7 @@ const textDatum = (s: Scales, spot: Spot, text: string, color: string, fill = co
   }) as FunctionPlotDatum
 
 // Points first: their labels are the most specific, so they get first pick.
-const pointData = (spec: PlotSpec, s: Scales, placer: Placer): FunctionPlotDatum[] => {
+const pointData = (spec: PlotSpec, s: Scales, placer: Placer, scope: Scope): FunctionPlotDatum[] => {
   const points = spec.points ?? []
   if (!points.length) return []
   for (const p of points) {
@@ -193,7 +193,7 @@ const pointData = (spec: PlotSpec, s: Scales, placer: Placer): FunctionPlotDatum
   }
   const labels = points.flatMap(p => {
     if (!p.label) return []
-    const text = plainLabel(p.label)
+    const text = plainLabel(fillValues(p.label, scope))
     const [px, py] = [s.px(p.x), s.py(p.y)]
     const spot = placer.place(text, [
       { px: px + 8, py: py - 8, anchor: 'start' },
@@ -272,14 +272,36 @@ const vectorSources = (vectors: PlotVector[]): string[] =>
   vectors.flatMap(v => [v.x, v.y, ...(v.fromX !== undefined && v.fromY !== undefined ? [v.fromX, v.fromY] : [])])
 
 /** A vector component's value; components don't use x, so any x will do. */
-const valueOf = (expr: string, scope: Scope): number => evaluator(normalizeExpression(expr), 'x', scope)(0)
+export const valueOf = (expr: string, scope: Scope): number => evaluator(normalizeExpression(expr), 'x', scope)(0)
+
+/** A live value as text: two decimals, and never "-0.00". */
+const liveNumber = (v: number): string => {
+  if (!Number.isFinite(v)) return '?'
+  const s = v.toFixed(2)
+  return /^-0\.00$/.test(s) ? '0.00' : s
+}
+
+/**
+ * Each {=expression} in a title or label, replaced by its value at the
+ * sliders' current positions: "a · b = {=6*cos(t*pi/180)}" reads
+ * "a · b = 3.00" and changes as θ is dragged. ("{=" can't clash with LaTeX,
+ * whose braces never open with "=".)
+ */
+export const fillValues = (text: string, scope: Scope): string =>
+  text.replace(/\{=([^{}]+)\}/g, (_, expr: string) => {
+    try {
+      return liveNumber(valueOf(expr, scope))
+    } catch {
+      return '?'
+    }
+  })
 
 const arrowsAt = (vectors: PlotVector[], scope: Scope): Arrow[] =>
   vectors.map(v => {
     const from = v.fromX !== undefined && v.fromY !== undefined
     const ox = from ? valueOf(v.fromX!, scope) : 0
     const oy = from ? valueOf(v.fromY!, scope) : 0
-    return { ox, oy, tx: ox + valueOf(v.x, scope), ty: oy + valueOf(v.y, scope), label: v.label ?? '' }
+    return { ox, oy, tx: ox + valueOf(v.x, scope), ty: oy + valueOf(v.y, scope), label: fillValues(v.label ?? '', scope) }
   })
 
 /**
@@ -431,7 +453,7 @@ export const buildPlot = (spec: PlotSpec, width: number, height: number, values:
   }
 
   data.push(
-    ...pointData(spec, s, placer),
+    ...pointData(spec, s, placer, scope),
     ...arrowData(arrowsAt(vectors, scope), s, placer, fns.length),
     ...lineLabelData(spec, s, placer)
   )

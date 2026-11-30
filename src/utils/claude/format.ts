@@ -40,15 +40,29 @@ const PLOT_GUIDE =
   `- "slider: a = 1, -3..3 \\"amplitude\\"" adds a slider the reader drags to change a parameter ` +
   `live (start value, then range); use the name in the functions, e.g. y = a*sin(b*x). Up to 4. ` +
   `Use sliders when the point is how a parameter shapes the curve (amplitude, slope, growth ` +
-  `rate, a in a·x² + b, the n of a Taylor polynomial…), not for a fixed picture.\n` +
+  `rate, a in a·x² + b, the n of a Taylor polynomial…), not for a fixed picture. For an angle, ` +
+  `use a slider in degrees ("slider: t = 60, 0..180 \\"θ in degrees\\"", components with t*pi/180), ` +
+  `never radians. Show the number the picture is about live: "{=expression}" in the title or ` +
+  `a label is replaced by its value as the slider moves, e.g. "title: $\\vec{a}\\cdot\\vec{b}=3\\times` +
+  `{=2*cos(t*pi/180)}={=6*cos(t*pi/180)}$". Prefer one plot where the reader moves the vectors and ` +
+  `reads the value over a separate graph of the value against the angle.\n` +
   `- VECTORS (physics, linear algebra): "vector: 3, 1 \\"a\\"" draws an arrow from the origin with ` +
   `those components; "vector: 1, 2 from 3, 1 \\"b\\"" starts it at (3, 1), for tip-to-tail sums, ` +
   `parallelograms, projections or a force applied at a point. Components may use sliders, e.g. ` +
   `"vector: 3*cos(t), 3*sin(t)" with "slider: t = 1, 0..pi". A plot may hold only vectors, with no ` +
   `function; then leave out x and y so the app frames them with equal units on both axes and angles ` +
-  `look right. Draw 3D vectors through a 2D example in the plane. Up to 6 arrows; a vector topic ` +
-  `should show its vectors, not only formulas.\n` +
-  `ALWAYS give both x and y ranges (except for a vectors-only plot), framed tightly around what the explanation is about (a point ` +
+  `look right. Up to 6 arrows; a vector topic should show its vectors, not only formulas.\n` +
+  `- 3D: give a vector three components, "vector: 3, 1, 0 \\"a\\"" or "vector: 0, 0, 2 from 3, 1, 0", ` +
+  `and the plot becomes a 3D view the reader rotates by dragging, with x, y, z axes and a grid on ` +
+  `the xy-plane. Use it whenever the vectors live in space or the result leaves the plane: a cross ` +
+  `product (draw a, b AND a × b), a normal vector, torque, the magnetic force, a triangle or ` +
+  `parallelepiped in space. Never say a vector "can't be drawn" or "points out of the screen" ` +
+  `instead of drawing it. Also: "point: 1, 0, 2 \\"A\\"" marks a point; "polygon: 0,0,0; 3,1,0; ` +
+  `4,3.5,0; 1,2.5,0 \\"area 6.5\\"" shades a flat face through those corners (a parallelogram, a ` +
+  `triangle, a side of a box; up to 6); "view: 35, 20" sets the starting camera (azimuth, elevation ` +
+  `in degrees; the default shows x toward the reader, y to the right, z up). Keep numbers small ` +
+  `(scale a vector like 1.5×10⁵ to a few units and say so). 2D topics stay 2D.\n` +
+  `ALWAYS give both x and y ranges (except for a vectors-only or 3D plot), framed tightly around what the explanation is about (a point ` +
   `and its neighbourhood, not the default -5..5 where a parabola reaches 25 and flattens everything ` +
   `else). Keep it to what the reader must see: at most 3 curves and a few labelled marks. Use at ` +
   `most one plot and only when it adds understanding.`

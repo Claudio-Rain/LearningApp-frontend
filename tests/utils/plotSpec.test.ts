@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isSequence, normalizeExpression, parseNumber, parsePlotSpec, plainLabel, plotSpecToText } from '@/utils/plotSpec'
+import { is3D, isSequence, normalizeExpression, parseNumber, parsePlotSpec, plainLabel, plotSpecToText } from '@/utils/plotSpec'
 import { markdownToTiptap } from '@/utils/markdown'
 import { extractText } from '@/utils/claude/text'
 
@@ -223,6 +223,44 @@ describe('vectors', () => {
   it('becomes a plot node from markdown, with no function needed', () => {
     const doc = markdownToTiptap('```plot\nvector: 3, 1 "a"\n```')
     expect(doc.content?.[0]).toMatchObject({ type: 'functionPlot', attrs: { functions: [], vectors: [{ x: '3', y: '1' }] } })
+  })
+})
+
+describe('3D plots', () => {
+  const text = [
+    'title: $\\vec{a}\\times\\vec{b}$',
+    'vector: 3, 1, 0 "a"',
+    'vector: 0, 0, 2 from 3, 1, 0 "up"',
+    'polygon: 0, 0, 0; 3, 1, 0; 4, 3.5, 0; 1, 2.5, 0 "area 6.5"',
+    'view: 35, 20',
+    'point: 1, 0, 2 "A"',
+  ].join('\n')
+
+  it('reads z components, faces, 3D points and the camera', () => {
+    const spec = parsePlotSpec(text)!
+    expect(spec.vectors).toEqual([
+      { x: '3', y: '1', z: '0', label: 'a' },
+      { x: '0', y: '0', z: '2', fromX: '3', fromY: '1', fromZ: '0', label: 'up' },
+    ])
+    expect(spec.polygons).toEqual([{ points: [[0, 0, 0], [3, 1, 0], [4, 3.5, 0], [1, 2.5, 0]], label: 'area 6.5' }])
+    expect(spec.points).toEqual([{ x: 1, y: 0, z: 2, label: 'A' }])
+    expect(spec.view).toEqual([35, 20])
+    expect(is3D(spec)).toBe(true)
+  })
+
+  it('round-trips through the text form', () => {
+    const spec = parsePlotSpec(text)!
+    expect(plotSpecToText(spec)).toBe(text)
+    expect(parsePlotSpec(plotSpecToText(spec))).toEqual(spec)
+  })
+
+  it('stays 2D without a z, a face or a view', () => {
+    expect(is3D(parsePlotSpec('vector: 3, 1\npoint: 1, 1')!)).toBe(false)
+  })
+
+  it('takes a face with z left out as lying on the floor, and drops one with too few corners', () => {
+    expect(parsePlotSpec('polygon: 0,0; 1,0; 0,1')!.polygons).toEqual([{ points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]] }])
+    expect(parsePlotSpec('polygon: 0,0,0; 1,0,0')).toBeNull()
   })
 })
 

@@ -27,6 +27,22 @@
 // these components; components may use sliders (vector: 3*cos(t), 3*sin(t)).
 // A plot may hold only vectors, with no function at all.
 //
+// Vectors and points take an optional third component (vector: 3, 1, 0).
+// Any z, a `polygon` or a `view` makes it a 3D plot: functions are left out
+// and the vectors are drawn in a rotatable 3D frame (plot3d.ts):
+//
+//   ```plot
+//   vector: 3, 1, 0 "a"
+//   vector: 1, 2.5, 0 "b"
+//   vector: 0, 0, 6.5 "a × b"
+//   polygon: 0, 0, 0; 3, 1, 0; 4, 3.5, 0; 1, 2.5, 0 "area 6.5"
+//   point: 1, 0, 0 "A"
+//   view: 35, 20
+//   ```
+//
+// A polygon is a shaded flat face (a parallelogram, a triangle, a side of a
+// box); `view` is the camera's azimuth and elevation in degrees.
+//
 // Any line that isn't a setting is a function of x. A trailing "quoted text"
 // on a function, point or line is its label. This file has no DOM and no
 // plotting code, so it runs in the extension's service worker too.
@@ -34,6 +50,14 @@
 export interface PlotPoint {
   x: number
   y: number
+  /** Only in 3D plots. */
+  z?: number
+  label?: string
+}
+
+/** A shaded flat face in a 3D plot, through these corners in order. */
+export interface PlotPolygon {
+  points: [number, number, number][]
   label?: string
 }
 
@@ -61,8 +85,11 @@ export interface PlotParam {
 export interface PlotVector {
   x: string
   y: string
+  /** A third component makes the plot 3D. */
+  z?: string
   fromX?: string
   fromY?: string
+  fromZ?: string
   label?: string
 }
 
@@ -89,11 +116,22 @@ export interface PlotSpec {
   params?: PlotParam[]
   /** Arrows, e.g. two vectors and their sum. */
   vectors?: PlotVector[]
+  /** Shaded faces; 3D only. */
+  polygons?: PlotPolygon[]
+  /** 3D camera: azimuth and elevation in degrees. */
+  view?: [number, number] | null
 }
 
-/** Whether a spec draws anything: a curve or an arrow. */
-export const hasPlotContent = (spec: Pick<PlotSpec, 'functions' | 'vectors'>): boolean =>
-  spec.functions.length > 0 || (spec.vectors?.length ?? 0) > 0
+/** Whether a spec draws anything: a curve, an arrow or a face. */
+export const hasPlotContent = (spec: Pick<PlotSpec, 'functions' | 'vectors' | 'polygons'>): boolean =>
+  spec.functions.length > 0 || (spec.vectors?.length ?? 0) > 0 || (spec.polygons?.length ?? 0) > 0
+
+/** Whether a spec is drawn in 3D: any z component, a face or a camera angle. */
+export const is3D = (spec: Pick<PlotSpec, 'vectors' | 'points' | 'polygons' | 'view'>): boolean =>
+  !!spec.view ||
+  (spec.polygons?.length ?? 0) > 0 ||
+  (spec.vectors ?? []).some(v => v.z !== undefined || v.fromZ !== undefined) ||
+  (spec.points ?? []).some(p => p.z !== undefined)
 
 export const DEFAULT_X_DOMAIN: [number, number] = [-5, 5]
 
@@ -108,6 +146,9 @@ export const MAX_PARAMS = 4
 
 /** Arrows in one plot: two vectors, their sum, a projection and a couple more. */
 export const MAX_VECTORS = 6
+
+/** Faces in a 3D plot: enough for the six sides of a box. */
+export const MAX_POLYGONS = 6
 
 // --- expressions ------------------------------------------------------------
 
@@ -242,6 +283,14 @@ const parsePair = (text: string): [number, number] | null => {
   return a === null || b === null ? null : [a, b]
 }
 
+/** "1, 0, 2" or "(1, 0, 2)" as a 3D point, or null. */
+const parseTriple = (text: string): [number, number, number] | null => {
+  const parts = text.trim().replace(/^[[(]|[\])]$/g, '').split(',')
+  if (parts.length !== 3) return null
+  const nums = parts.map(parseNumber)
+  return nums.every(n => n !== null) ? (nums as [number, number, number]) : null
+}
+
 const parseRange = (text: string): [number, number] | null => {
   const pair = parsePair(text)
   if (!pair || pair[0] === pair[1]) return null
@@ -301,6 +350,14 @@ const applyRange = (spec: PlotSpec, line: string): boolean => {
   return true
 }
 
+/** "1, 2" or, in 3D, "1, 2, 3" as a point without its label. */
+const parsePoint = (text: string): PlotPoint | null => {
+  const triple = parseTriple(text)
+  if (triple) return { x: triple[0], y: triple[1], z: triple[2] }
+  const pair = parsePair(text)
+  return pair && { x: pair[0], y: pair[1] }
+}
+
 const markCount = (spec: PlotSpec) => (spec.points?.length ?? 0) + (spec.lines?.length ?? 0)
 
 const applyMark = (spec: PlotSpec, line: string): boolean => {
@@ -311,8 +368,8 @@ const applyMark = (spec: PlotSpec, line: string): boolean => {
   if (markCount(spec) >= MAX_MARKS) return true
 
   if (kind === 'point' || kind === 'punto') {
-    const pair = parsePair(body)
-    if (pair) (spec.points ??= []).push({ x: pair[0], y: pair[1], ...(label && { label }) })
+    const point = parsePoint(body)
+    if (point) (spec.points ??= []).push({ ...point, ...(label && { label }) })
     return true
   }
   const at = parseNumber(body)
@@ -354,10 +411,10 @@ const unwrap = (text: string): string => {
   return t.slice(1, -1)
 }
 
-/** "3*cos(t), 2" as two component expressions, or null. */
-const parseComponents = (text: string): [string, string] | null => {
+/** "3*cos(t), 2" (or with a third, z, component) as component expressions, or null. */
+const parseComponents = (text: string): string[] | null => {
   const parts = splitTopLevel(unwrap(text))
-  return parts.length === 2 && parts.every(Boolean) ? [parts[0]!, parts[1]!] : null
+  return (parts.length === 2 || parts.length === 3) && parts.every(Boolean) ? parts : null
 }
 
 const applyVector = (spec: PlotSpec, line: string): boolean => {
@@ -369,10 +426,45 @@ const applyVector = (spec: PlotSpec, line: string): boolean => {
   const tip = parseComponents(tipText ?? '')
   const from = fromText === undefined ? null : parseComponents(fromText)
   const vectors = (spec.vectors ??= [])
-  if (tip && (fromText === undefined || from) && vectors.length < MAX_VECTORS) {
-    vectors.push({ x: tip[0], y: tip[1], ...(from && { fromX: from[0], fromY: from[1] }), ...(label && { label }) })
-  }
+  if (tip && (fromText === undefined || from) && vectors.length < MAX_VECTORS) vectors.push(vectorOf(tip, from, label))
   if (!vectors.length) delete spec.vectors
+  return true
+}
+
+/** A vector from parsed components; z and fromZ only when given. */
+const vectorOf = (tip: string[], from: string[] | null, label: string): PlotVector => {
+  const v: PlotVector = { x: tip[0]!, y: tip[1]! }
+  if (tip[2] !== undefined) v.z = tip[2]
+  if (from) Object.assign(v, { fromX: from[0], fromY: from[1] }, from[2] === undefined ? {} : { fromZ: from[2] })
+  if (label) v.label = label
+  return v
+}
+
+const POLYGON_SETTING = /^(polygon|polígono|poligono|face)\s*[:=]\s*(.+)$/i
+
+/** "0,0,0; 3,1,0; 4,3.5,0" (a missing z is 0) as a face, if it has 3+ corners. */
+const applyPolygon = (spec: PlotSpec, line: string): boolean => {
+  const m = POLYGON_SETTING.exec(line)
+  if (!m) return false
+  const [body, label] = splitLabel(m[2]!)
+  const corners = body.split(';').map(c => parseTriple(c) ?? parsePair(c))
+  const polygons = (spec.polygons ??= [])
+  if (corners.length >= 3 && corners.every(Boolean) && polygons.length < MAX_POLYGONS) {
+    const points = corners.map(c => [c![0], c![1], c![2] ?? 0] as [number, number, number])
+    polygons.push({ points, ...(label && { label }) })
+  }
+  if (!polygons.length) delete spec.polygons
+  return true
+}
+
+const VIEW_SETTING = /^(view|vista|camera|cámara)\s*[:=]\s*(.+)$/i
+
+/** "view: 35, 20": the 3D camera's azimuth and elevation, in degrees. */
+const applyView = (spec: PlotSpec, line: string): boolean => {
+  const m = VIEW_SETTING.exec(line)
+  if (!m) return false
+  const pair = parsePair(m[2]!)
+  if (pair) spec.view = [pair[0], Math.max(-89, Math.min(89, pair[1]))]
   return true
 }
 
@@ -387,7 +479,14 @@ const applySetting = (spec: PlotSpec, line: string): boolean => {
     spec.title = title[2]!.trim()
     return true
   }
-  return applyRange(spec, line) || applyMark(spec, line) || applySlider(spec, line) || applyVector(spec, line)
+  return (
+    applyRange(spec, line) ||
+    applyMark(spec, line) ||
+    applySlider(spec, line) ||
+    applyVector(spec, line) ||
+    applyPolygon(spec, line) ||
+    applyView(spec, line)
+  )
 }
 
 const addFunction = (spec: PlotSpec, line: string) => {
@@ -436,7 +535,10 @@ export const functionLine = (fn: string, label?: string) => `y = ${fn}${quote(la
 
 /** The point/vline/hline lines of a spec, one per mark. */
 export const markLines = (spec: Pick<PlotSpec, 'points' | 'lines'>): string[] => [
-  ...(spec.points ?? []).map(p => `point: ${formatNumber(p.x)}, ${formatNumber(p.y)}${quote(p.label)}`),
+  ...(spec.points ?? []).map(p => {
+    const z = p.z === undefined ? '' : `, ${formatNumber(p.z)}`
+    return `point: ${formatNumber(p.x)}, ${formatNumber(p.y)}${z}${quote(p.label)}`
+  }),
   ...(spec.lines ?? []).map(l => `${l.axis === 'x' ? 'vline' : 'hline'}: ${formatNumber(l.at)}${quote(l.label)}`),
 ]
 
@@ -449,9 +551,19 @@ export const sliderLines = (spec: Pick<PlotSpec, 'params'>): string[] =>
 /** The vector lines of a spec, one per arrow. */
 export const vectorLines = (spec: Pick<PlotSpec, 'vectors'>): string[] =>
   (spec.vectors ?? []).map(v => {
-    const from = v.fromX !== undefined && v.fromY !== undefined ? ` from ${v.fromX}, ${v.fromY}` : ''
-    return `vector: ${v.x}, ${v.y}${from}${quote(v.label)}`
+    const fromZ = v.fromZ === undefined ? '' : `, ${v.fromZ}`
+    const from = v.fromX !== undefined && v.fromY !== undefined ? ` from ${v.fromX}, ${v.fromY}${fromZ}` : ''
+    const z = v.z === undefined ? '' : `, ${v.z}`
+    return `vector: ${v.x}, ${v.y}${z}${from}${quote(v.label)}`
   })
+
+/** The polygon and view lines of a 3D spec. */
+export const spaceLines = (spec: Pick<PlotSpec, 'polygons' | 'view'>): string[] => [
+  ...(spec.polygons ?? []).map(
+    p => `polygon: ${p.points.map(c => c.map(formatNumber).join(', ')).join('; ')}${quote(p.label)}`
+  ),
+  ...(spec.view ? [`view: ${formatNumber(spec.view[0])}, ${formatNumber(spec.view[1])}`] : []),
+]
 
 /** The ```plot block body for a spec; parsePlotSpec reads it back unchanged. */
 export const plotSpecToText = (spec: PlotSpec): string => {
@@ -459,6 +571,7 @@ export const plotSpecToText = (spec: PlotSpec): string => {
   if (spec.title) lines.push(`title: ${spec.title}`)
   spec.functions.forEach((fn, i) => lines.push(functionLine(fn, spec.labels?.[i])))
   lines.push(...vectorLines(spec))
+  lines.push(...spaceLines(spec))
   lines.push(...markLines(spec))
   lines.push(...sliderLines(spec))
   if (spec.xDomain) lines.push(`x: ${formatRange(spec.xDomain)}`)

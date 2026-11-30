@@ -15,7 +15,7 @@
     :class="{ 'fplot--selected': selected, 'fplot--active': active }"
   >
     <!-- eslint-disable-next-line vue/no-v-html -- richTextHtml escapes text and KaTeX escapes math -->
-    <div v-if="shown.title" class="fplot__title" contenteditable="false" v-html="richTextHtml(shown.title)" />
+    <div v-if="shown.title" class="fplot__title" contenteditable="false" v-html="richTextHtml(live(shown.title))" />
 
     <!-- Clicks stay here: a flashcard flips on any click, and exploring the
          plot on the back of a card shouldn't turn it over. -->
@@ -26,18 +26,80 @@
       @click.stop
       @wheel.capture="onWheel"
     >
-      <div ref="target" class="fplot__target" />
+      <div v-show="!space" ref="target" class="fplot__target" />
 
-      <div v-if="error" class="fplot__message fplot__message--error">Couldn't plot {{ error }}</div>
+      <!-- A 3D plot (shared/tiptap/plot3d.ts): flat SVG shapes, turned by dragging. -->
+      <svg
+        v-if="space && shapes3d.length"
+        class="fplot__space"
+        :class="{ 'fplot__space--grab': active }"
+        :width="size3d.w"
+        :height="size3d.h"
+        :viewBox="`0 0 ${size3d.w} ${size3d.h}`"
+        @pointerdown="startRotate"
+        @pointermove="rotate"
+        @pointerup="stopRotate"
+        @pointercancel="stopRotate"
+      >
+        <template v-for="(s, i) in shapes3d" :key="i">
+          <line
+            v-if="s.kind === 'line'"
+            :x1="s.x1"
+            :y1="s.y1"
+            :x2="s.x2"
+            :y2="s.y2"
+            :stroke="s.color"
+            :stroke-width="s.width"
+            :stroke-opacity="s.opacity"
+            :stroke-dasharray="s.dash"
+            stroke-linecap="round"
+          />
+          <polygon
+            v-else-if="s.kind === 'polygon'"
+            :points="s.points"
+            :fill="s.color"
+            :fill-opacity="s.opacity"
+            :stroke="s.color"
+            :stroke-opacity="s.stroke"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+          />
+          <circle
+            v-else-if="s.kind === 'circle'"
+            :cx="s.cx"
+            :cy="s.cy"
+            :r="s.r"
+            :fill="s.fill ? s.color : 'none'"
+            :stroke="s.color"
+            stroke-width="2"
+            :opacity="s.opacity"
+          />
+          <text
+            v-else
+            class="fplot__text3d"
+            :x="s.x"
+            :y="s.y"
+            :fill="s.color"
+            :fill-opacity="s.opacity"
+            :text-anchor="s.anchor"
+            :font-size="s.size"
+            :font-weight="s.weight"
+          >{{ s.text }}</text>
+        </template>
+      </svg>
+
+      <div v-if="shownError" class="fplot__message fplot__message--error">Couldn't plot {{ shownError }}</div>
       <div v-else-if="!hasPlotContent(shown)" class="fplot__message">Empty plot</div>
 
       <button
-        v-if="!active && !error && hasPlotContent(shown)"
+        v-if="!active && !shownError && hasPlotContent(shown)"
         type="button"
         class="fplot__shield"
         @click="activate"
       >
-        <span class="fplot__hint">Click to explore · drag to move · Ctrl + scroll to zoom</span>
+        <span class="fplot__hint">{{
+          space ? 'Click to explore · drag to rotate in 3D' : 'Click to explore · drag to move · Ctrl + scroll to zoom'
+        }}</span>
       </button>
 
       <div class="fplot__tools">
@@ -57,7 +119,7 @@
       <span v-for="item in legend" :key="item.index" class="fplot__legend-item">
         <i class="fplot__swatch" :class="{ 'fplot__swatch--dot': item.dot }" :style="{ background: item.color }" />
         <!-- eslint-disable-next-line vue/no-v-html -- see the title above -->
-        <span v-html="richTextHtml(item.label)" />
+        <span v-html="richTextHtml(live(item.label))" />
       </span>
     </div>
 
@@ -151,6 +213,10 @@
         <code>slider: a = 1, -3..3</code> adds a slider for <code>a</code>, to use in the functions
         (<code>a*sin(x)</code>). <code>vector: 3, 1 "a"</code> draws an arrow from the origin;
         <code>vector: 1, 2 from 3, 1</code> starts it at (3, 1). A plot of only vectors needs no function.
+        A third component (<code>vector: 3, 1, 2</code>, <code>point: 1, 0, 2 "A"</code>) makes it a 3D plot you can
+        rotate; there <code>polygon: 0,0,0; 3,1,0; 4,3,0; 1,2,0</code> shades a face and
+        <code>view: 35, 20</code> sets the camera (azimuth, elevation in degrees). <code>{=6*cos(t)}</code> in the
+        title or a label shows that value live as the sliders move.
       </p>
       <div class="fplot__actions">
         <button type="button" class="fplot__btn fplot__btn--danger" @click="deleteNode()">Delete</button>
@@ -170,16 +236,19 @@ import 'katex/dist/katex.min.css'
 import {
   formatNumber,
   isSequence,
+  is3D,
   markLines,
   parseNumber,
   parsePlotSpec,
   sliderLines,
+  spaceLines,
   vectorLines,
   hasPlotContent,
   type PlotParam,
   type PlotSpec,
 } from '@/utils/plotSpec'
-import { COLORS, buildPlot, richTextHtml } from '../tiptap/plotDraw'
+import { COLORS, buildPlot, fillValues, richTextHtml, scopeFor } from '../tiptap/plotDraw'
+import { DEFAULT_VIEW, buildScene3D, fitFrame, type Frame, type Shape, type View } from '../tiptap/plot3d'
 
 const props = defineProps(nodeViewProps)
 
@@ -209,6 +278,8 @@ const saved = computed<PlotSpec>(() => {
     area: a.area ?? null,
     params: a.params ?? undefined,
     vectors: a.vectors ?? undefined,
+    polygons: a.polygons ?? undefined,
+    view: a.view ?? null,
   }
 })
 
@@ -252,6 +323,8 @@ const draftSpec = computed<PlotSpec>(() => {
     area: rangeFrom(draft.areaFrom, draft.areaTo),
     params: parsed?.params,
     vectors: parsed?.vectors,
+    polygons: parsed?.polygons,
+    view: parsed?.view ?? null,
   }
 })
 
@@ -277,7 +350,7 @@ function startEdit() {
     functions: s.functions.length
       ? s.functions.map((fn, i) => (s.labels?.[i] ? `${fn} "${s.labels[i]}"` : fn)).join('\n')
       : hasPlotContent(s) ? '' : 'x^2',
-    marks: [...vectorLines(s), ...markLines(s), ...sliderLines(s)].join('\n'),
+    marks: [...vectorLines(s), ...spaceLines(s), ...markLines(s), ...sliderLines(s)].join('\n'),
     xFrom: fmt(s.xDomain?.[0]),
     xTo: fmt(s.xDomain?.[1]),
     yFrom: fmt(s.yDomain?.[0]),
@@ -311,6 +384,8 @@ function commit() {
     area: s.area ?? null,
     params: s.params ?? null,
     vectors: s.vectors ?? null,
+    polygons: s.polygons ?? null,
+    view: s.view ?? null,
   })
 }
 
@@ -344,6 +419,9 @@ const formatValue = (v: number, p: PlotParam) => {
 function setValue(name: string, event: Event) {
   values[name] = Number((event.target as HTMLInputElement).value)
 }
+
+/** A title or label with its {=expression} parts at the sliders' current values. */
+const live = (text: string) => fillValues(text, scopeFor(shown.value, { ...values }))
 
 const slidersMoved = computed(() => params.value.some(p => valueOf(p) !== p.value))
 
@@ -401,6 +479,45 @@ function tameZoom(c: Chart, w: number, h: number) {
     .wheelDelta(wheelDelta)
 }
 
+// --- 3D --------------------------------------------------------------------
+
+const space = computed(() => is3D(shown.value))
+const view3d = reactive<View>({ ...DEFAULT_VIEW })
+const size3d = reactive({ w: 0, h: 0 })
+const frame3d = ref<Frame | null>(null)
+
+const scene3d = computed(() =>
+  space.value && frame3d.value && size3d.w
+    ? buildScene3D(shown.value, size3d.w, size3d.h, view3d, frame3d.value, { ...values })
+    : null
+)
+const shapes3d = computed<Shape[]>(() => (scene3d.value && 'shapes' in scene3d.value ? scene3d.value.shapes : []))
+
+const shownError = computed(() =>
+  space.value ? (scene3d.value && 'error' in scene3d.value ? scene3d.value.error : '') : error.value
+)
+
+// Dragging turns the camera: sideways around the z-axis, up and down in elevation.
+let dragFrom: { x: number; y: number } | null = null
+
+function startRotate(event: PointerEvent) {
+  if (!active.value) return
+  dragFrom = { x: event.clientX, y: event.clientY }
+  ;(event.currentTarget as Element).setPointerCapture(event.pointerId)
+}
+
+function rotate(event: PointerEvent) {
+  if (!dragFrom) return
+  view3d.azimuth -= (event.clientX - dragFrom.x) * 0.5
+  view3d.elevation = Math.max(-89, Math.min(89, view3d.elevation + (event.clientY - dragFrom.y) * 0.5))
+  dragFrom = { x: event.clientX, y: event.clientY }
+  viewMoved.value = true
+}
+
+function stopRotate() {
+  dragFrom = null
+}
+
 function draw() {
   clear()
   error.value = ''
@@ -412,6 +529,16 @@ function draw() {
   // The frame is capped in CSS, so this keeps a readable ~8:5 shape.
   const plotWidth = width.value - AXIS_GUTTER
   const height = Math.round(Math.min(460, Math.max(220, width.value * 0.62)))
+
+  if (is3D(spec)) {
+    const start: View = spec.view ? { azimuth: spec.view[0], elevation: spec.view[1] } : DEFAULT_VIEW
+    Object.assign(view3d, start)
+    Object.assign(size3d, { w: width.value, h: height })
+    frame3d.value = fitFrame(spec, width.value, height, start)
+    return
+  }
+  frame3d.value = null
+
   const built = buildPlot(spec, plotWidth, height, { ...values })
   if ('error' in built) {
     error.value = built.error
@@ -437,7 +564,10 @@ const scheduleDraw = () => {
 }
 
 watch(shown, scheduleDraw, { deep: true })
-watch(values, scheduleDraw)
+// A 3D scene follows the sliders by itself (scene3d), without resetting the camera.
+watch(values, () => {
+  if (!space.value) scheduleDraw()
+})
 
 let observer: ResizeObserver | null = null
 
@@ -592,6 +722,28 @@ onBeforeUnmount(() => {
       stroke: rgb(var(--v-theme-surface));
       stroke-width: 3px;
     }
+  }
+
+  &__space {
+    display: block;
+    user-select: none;
+
+    &--grab {
+      cursor: grab;
+      touch-action: none;
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+  }
+
+  // Same halo as the 2D labels, so names stay readable over grid and arrows.
+  &__text3d {
+    paint-order: stroke;
+    stroke: rgb(var(--v-theme-surface));
+    stroke-width: 3px;
+    stroke-opacity: 1;
   }
 
   &__legend {
