@@ -129,9 +129,12 @@
     <div v-if="params.length" class="fplot__sliders" contenteditable="false" @click.stop>
       <label v-for="p in params" :key="p.name" class="fplot__slider">
         <span class="fplot__slider-name">
+          <!-- A slider labelled with a symbol reads as that symbol ("θ = 60°"):
+               its name (t) is only for the formulas. A descriptive label
+               ("amplitude") keeps the name, which the formulas use. -->
           <!-- eslint-disable-next-line vue/no-v-html -- see the title above -->
-          <span v-if="p.label" class="fplot__slider-label" v-html="richTextHtml(p.label)" />
-          <code>{{ p.name }} = {{ formatValue(valueOf(p), p) }}</code>
+          <span v-if="p.label" class="fplot__slider-label" v-html="richTextHtml(sliderLabel(p).name)" />
+          <code>{{ sliderLabel(p).symbol ? '' : `${p.name} ` }}= {{ formatValue(valueOf(p), p) }}{{ sliderLabel(p).unit }}</code>
         </span>
         <input
           type="range"
@@ -418,6 +421,22 @@ const formatValue = (v: number, p: PlotParam) => {
 
 function setValue(name: string, event: Event) {
   values[name] = Number((event.target as HTMLInputElement).value)
+}
+
+/**
+ * A slider label split into a name and a unit: a trailing "(unit)" is the
+ * unit, so "θ (°)" reads "θ = 60°" and "v (m/s)" reads "v = 3 m/s".
+ */
+const sliderLabel = (p: PlotParam) => {
+  const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(p.label ?? '')
+  const name = m ? m[1]!.trim() : (p.label ?? '')
+  const unit = m ? m[2]!.trim() : ''
+  return {
+    name,
+    unit: !unit ? '' : unit === '°' ? '°' : ` ${unit}`,
+    /** A short symbol like θ or |a| stands in for the name. */
+    symbol: name.replace(/\$/g, '').length > 0 && name.replace(/\$/g, '').length <= 3,
+  }
 }
 
 /** A title or label with its {=expression} parts at the sliders' current values. */

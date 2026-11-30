@@ -41,7 +41,8 @@ const PLOT_GUIDE =
   `live (start value, then range); use the name in the functions, e.g. y = a*sin(b*x). Up to 4. ` +
   `Use sliders when the point is how a parameter shapes the curve (amplitude, slope, growth ` +
   `rate, a in a·x² + b, the n of a Taylor polynomial…), not for a fixed picture. For an angle, ` +
-  `use a slider in degrees ("slider: t = 60, 0..180 \\"θ in degrees\\"", components with t*pi/180), ` +
+  `use a slider in degrees ("slider: t = 60, 0..180 \\"θ (°)\\"", components with t*pi/180; the ` +
+  `reader sees "θ = 60°", a trailing "(unit)" in a label being its unit), ` +
   `never radians. Show the number the picture is about live: "{=expression}" in the title or ` +
   `a label is replaced by its value as the slider moves, e.g. "title: $\\vec{a}\\cdot\\vec{b}=3\\times` +
   `{=2*cos(t*pi/180)}={=6*cos(t*pi/180)}$". Prefer one plot where the reader moves the vectors and ` +
