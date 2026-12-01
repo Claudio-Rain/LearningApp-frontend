@@ -248,7 +248,7 @@ background/services/{progress,alarm,content,notification,message}Service.js  ←
 Evidence of deliberate restructuring (layered data module; commit `rename Views to views for case-sensitive filesystem compatibility`).
 
 ### Requirements elicitation — 1 · Requirement sources — 1
-Captured only in prose docs/prompts, not in code structure.
+Captured only in prose docs (former docs/prompts, now deleted), not in code structure.
 
 ---
 
