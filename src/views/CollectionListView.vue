@@ -87,6 +87,7 @@ import type { CollectionSummary } from '@/utils/collectionListAssistant'
 import type { Collection } from '@/database/types'
 import { syncAll } from '@/database'
 import { subCollectionsOf } from '@/utils/subCollections'
+import { useDeleteDialog } from '@/shared/composables/useDeleteDialog'
 import CollectionFilterBar from './collectionList/components/CollectionFilterBar.vue'
 import CollectionsTable from './collectionList/components/CollectionsTable.vue'
 import { useCollectionList } from './collectionList/composables/useCollectionList'
@@ -96,6 +97,7 @@ import { useCollectionProgress } from './collectionList/composables/useCollectio
 const router = useRouter()
 const { xs } = useDisplay()
 const { setStudyViewCollectionIds } = useStudyViewCollection()
+const { confirmDelete } = useDeleteDialog()
 
 const {
   collections,
@@ -167,27 +169,35 @@ const handleRename = async (collection: Collection) => {
   if (title) await updateCollection(collection, { title })
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
 // Deleting takes the sub-collections and all their items too, so say how much.
 const handleDelete = async (id: string) => {
   const subIds = subCollectionsOf(id, collections.value)
-  if (!subIds.length) {
-    if (confirm('Are you sure you want to delete this collection?')) await deleteCollection(id)
-    return
-  }
   const deleted = collections.value.filter(c => c.id === id || subIds.includes(c.id!))
   const itemCount = deleted.reduce((n, c) => n + c.numberOfItems, 0)
-  const title = deleted.find(c => c.id === id)?.title
-  const subs = `${subIds.length} sub-collection${subIds.length === 1 ? '' : 's'}`
-  if (confirm(`Delete "${title}"? This also deletes ${subs} and ${itemCount} learning items.`)) {
-    await deleteCollection(id)
-  }
+  const details = [
+    ...(subIds.length ? [plural(subIds.length, 'sub-collection')] : []),
+    ...(itemCount ? [plural(itemCount, 'learning item'), 'Their study progress'] : []),
+  ]
+  await confirmDelete({
+    name: `"${deleted.find(c => c.id === id)?.title}"`,
+    details,
+    run: progress => deleteCollection(id, progress),
+  })
 }
 
 const handleDeleteCategory = async (id: string) => {
   const title = categories.value.find(c => c.id === id)?.title
-  if (!confirm(`Delete the category "${title}"? Its collections become uncategorized.`)) return
-  if (selectedFilter.value === id) selectedFilter.value = 'all'
-  await deleteCategory(id)
+  const count = collections.value.filter(c => c.categoryId === id).length
+  await confirmDelete({
+    name: `the category "${title}"`,
+    note: count ? `Its ${plural(count, 'collection')} stay, uncategorized.` : undefined,
+    run: async () => {
+      await deleteCategory(id)
+      if (selectedFilter.value === id) selectedFilter.value = 'all'
+    },
+  })
 }
 
 const goToCollection = (id: string) => {

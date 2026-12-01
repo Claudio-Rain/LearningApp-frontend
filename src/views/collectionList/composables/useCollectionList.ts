@@ -112,8 +112,8 @@ export function useCollectionList() {
     await afterCollectionWrite()
   }
 
-  const deleteCollection = async (id: string) => {
-    await removeCollection(id)
+  const deleteCollection = async (id: string, onProgress?: (done: number, total: number) => void) => {
+    await removeCollection(id, onProgress)
     await afterCollectionWrite()
   }
 

@@ -105,6 +105,9 @@ import { useAssistantActions } from './collectionItem/composables/useAssistantAc
 import { useStudyHistoryReset } from './collectionItem/composables/useStudyHistoryReset'
 import { useSplitPane } from './collectionItem/composables/useSplitPane'
 import type { LearningItem } from '@/database/types'
+import { useDeleteDialog } from '@/shared/composables/useDeleteDialog'
+
+const { confirmDelete } = useDeleteDialog()
 
 // This shell wires the pieces together: useCollectionItems owns collection +
 // item data and every write, the assistant handlers reuse it, and the
@@ -146,8 +149,11 @@ const handleAddLearningItem = async () => {
 }
 
 const handleDeleteLearningItem = async (item: LearningItem) => {
-  if (!confirm('Delete this learning item?')) return
-  await collectionItems.deleteItems([item.id!])
+  await confirmDelete({
+    name: `"${item.title}"`,
+    details: ['Its study progress'],
+    run: () => collectionItems.deleteItems([item.id!]),
+  })
 }
 
 const itemTable = ref<InstanceType<typeof LearningItemTable> | null>(null)

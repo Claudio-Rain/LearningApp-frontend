@@ -2,7 +2,6 @@ import { isAfter, parseISO } from 'date-fns'
 import type { Collection } from '../types'
 import * as local from '../local'
 import * as remote from '../remote'
-import { removeLearningItem } from './learningItems'
 import { subCollectionsOf } from '../../utils/subCollections'
 import { vanishedIds } from '../sync/vanished'
 
@@ -70,26 +69,36 @@ export async function editCollection(collection: Collection) {
 }
 
 /**
- * Deletes a collection with everything inside it: its sub-collections and all
- * their items. Sub-collections go first, so an interruption never leaves one
- * behind without its parent.
+ * Deletes a collection with everything inside it: its sub-collections, their
+ * items and the items' study history. The server does the whole cascade in one
+ * call and one transaction; only once it has succeeded is the local cache
+ * cleared, so a failure leaves everything as it was. Throws on failure.
  */
-export async function removeCollection(id: string) {
+export async function removeCollection(id: string, onProgress?: (done: number, total: number) => void) {
+  await remote.deleteCollection(id)
+
   const subCollections = subCollectionsOf(id, await local.getCollections())
-  for (const subId of [...subCollections, id]) {
-    await removeSingleCollection(subId)
+  const excluded = await local.getAllExcludedItems()
+  // Sub-collections first, so an interruption never leaves one without its parent.
+  const cols = [...subCollections, id]
+  const itemsByCol = await Promise.all(cols.map(c => local.getLearningItems(c)))
+  const total = itemsByCol.reduce((n, items) => n + items.length, 0)
+  let done = 0
+  onProgress?.(0, total)
+  for (const [k, colId] of cols.entries()) {
+    for (const item of itemsByCol[k] ?? []) {
+      onProgress?.(++done, total)
+      if (item.id) await dropLocalItem(item.id, excluded)
+    }
+    await local.deleteCollection(colId)
   }
 }
 
-async function removeSingleCollection(id: string) {
-  // Cascade through removeLearningItem so each item also drops its progress + attempt logs.
-  const items = await local.getLearningItems(id)
-  for (const item of items) {
-    if (item.id) await removeLearningItem(item.id)
-  }
-
-  await local.deleteCollection(id)
-  if (navigator.onLine) {
-    await remote.deleteCollection(id)
-  }
+/** An item and its study history, from this device only (the server already dropped them). */
+async function dropLocalItem(id: string, excluded: { id?: string; learningItemId: string }[]) {
+  const progress = await local.getCardProgress(id)
+  if (progress?.id) await local.deleteCardProgress(progress.id)
+  await local.deleteAttemptLogsByItemId(id)
+  for (const e of excluded) if (e.learningItemId === id && e.id) await local.deleteExcludedItem(e.id)
+  await local.deleteLearningItem(id)
 }
