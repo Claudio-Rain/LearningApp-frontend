@@ -32,6 +32,7 @@
             v-for="opt in builtIns"
             :key="opt.value"
             :active="selected === opt.value"
+            color="primary"
             @click="pick(opt.value)"
           >
             <template #prepend>
@@ -59,6 +60,7 @@
               :key="cat.id"
               :data-cat-id="cat.id"
               :active="!editing && selected === cat.id"
+              color="primary"
               :link="!editing"
               :class="['cat-row', { 'cat-row--dragged': cat.id === dragId }, washClass(cat)]"
               :style="{ '--cat-color': colorOf(cat), '--i': index }"
@@ -577,7 +579,7 @@ onBeforeUnmount(stopDrag)
 
 /* The love look's row: a faint rosy warmth across it. */
 .cat-row--loved {
-  background: linear-gradient(90deg, rgba(236, 64, 122, 0.12), rgba(236, 64, 122, 0) 70%);
+  background: linear-gradient(90deg, rgba(236, 64, 122, 0.07), rgba(236, 64, 122, 0) 45%);
 }
 
 @media (prefers-reduced-motion: reduce) {

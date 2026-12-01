@@ -863,6 +863,14 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
   margin-inline: -16px;
 }
 
+/* The other columns have set widths and the title takes what's left, so a
+   very long title ends in "…" instead of widening the table past the page
+   (which brought a sideways scrollbar). */
+.resizable-table :deep(table) {
+  table-layout: fixed;
+  width: 100%;
+}
+
 .resizable-table :deep(tbody td),
 .resizable-table :deep(th) {
   border-bottom: none !important;

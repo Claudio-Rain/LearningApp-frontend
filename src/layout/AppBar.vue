@@ -26,14 +26,15 @@
           <v-list-item-title>Collections</v-list-item-title>
         </v-list-item>
 
+        <!-- Always there; where it goes is worked out on the click (see goStudy). -->
         <v-list-item
-          v-if="lastCollectionId"
-          :to="studyViewCollectionIds.length ? { name: 'study' } : { name: 'study', params: { id: lastCollectionId } }"
+          :active="route.name === 'study'"
           rounded="lg"
           class="nav-item my-1 study-btn"
           color="primary"
           active-color="primary"
           base-color="primary"
+          @click="goStudy"
         >
           <template #prepend>
             <v-icon>mdi-play-circle-outline</v-icon>
@@ -91,45 +92,42 @@ const hidden = computed(() => smAndDown.value && route.name === 'collectionItemV
 const permanent = computed(() => !mobile.value)
 const drawer = ref(true)
 const { studyViewCollectionIds } = useStudyViewCollection()
-const lastCollectionId = computed(() => studyViewCollectionIds.value[0] ?? fallbackCollectionId.value)
-const fallbackCollectionId = ref<string | null>(null)
+
+/** The collection studied last, if it still exists. */
+const lastStudiedCollectionId = async (): Promise<string | null> => {
+  const [logs, collections] = await Promise.all([getAllAttemptLogs(), getCollections()])
+  if (!logs.length) return null
+  const latestLog = logs.reduce((a, b) => (a.created_at > b.created_at ? a : b))
+  // One keyed read, not every item of every collection.
+  const item = await getLearningItem(latestLog.learning_item_id)
+  return item && collections.some(c => c.id === item.collectionId) ? item.collectionId : null
+}
+
+/**
+ * Study, deciding where on the click itself, from what's stored right now
+ * (working it out once at startup went stale: before the first pull there
+ * was nothing to find, and the button stayed lost). The picked study
+ * collections first; else the one studied last; else Study Options, to pick
+ * some (no more random collection).
+ */
+const goStudy = async () => {
+  if (studyViewCollectionIds.value.length) return router.push({ name: 'study' })
+  const id = await lastStudiedCollectionId()
+  if (id) return router.push({ name: 'study', params: { id } })
+  return router.push({ name: 'studyOptions' })
+}
 
 const handleKeydown = (e: KeyboardEvent) => {
   if (e.key !== 'Enter') return
-  if (!lastCollectionId.value) return
   if (route.name === 'study') return
   const tag = (e.target as HTMLElement).tagName
   const isEditable = (e.target as HTMLElement).isContentEditable
   if (tag === 'INPUT' || tag === 'TEXTAREA' || isEditable) return
-  // No param: StudyView reads the full stored multi-selection. Fall back to a
-  // single explicit id when nothing is stored.
-  if (studyViewCollectionIds.value.length) {
-    router.push({ name: 'study' })
-  } else {
-    router.push({ name: 'study', params: { id: lastCollectionId.value } })
-  }
+  goStudy()
 }
 
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener('keydown', handleKeydown)
-
-  const [logs, collections] = await Promise.all([getAllAttemptLogs(), getCollections()])
-  if (collections.length === 0) return
-
-  if (logs.length > 0) {
-    const latestLog = logs.reduce((a, b) => (a.created_at > b.created_at ? a : b))
-    // One keyed read. This used to read every item of every collection, one
-    // collection at a time: ~90 ms of blocked page per collection, for up to
-    // half a minute after opening the app (plot sliders stuttered meanwhile).
-    const item = await getLearningItem(latestLog.learning_item_id)
-    if (item && collections.some(c => c.id === item.collectionId)) {
-      fallbackCollectionId.value = item.collectionId
-      return
-    }
-  }
-
-  const random = collections[Math.floor(Math.random() * collections.length)]
-  if (random) fallbackCollectionId.value = random.id!
 })
 
 onUnmounted(() => {
