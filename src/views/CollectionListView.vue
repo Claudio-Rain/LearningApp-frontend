@@ -14,30 +14,19 @@
           </template>
           <v-list density="compact" min-width="200">
             <v-list-item prepend-icon="mdi-chart-line" title="Progress" @click="router.push({ name: 'progress' })" />
-            <v-list-item prepend-icon="mdi-tag-multiple" title="Categories" @click="categoriesDialog = true" />
             <v-list-item prepend-icon="mdi-refresh" title="Pull" @click="handlePull" />
           </v-list>
         </v-menu>
       </div>
       <div v-else class="header-actions">
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="lg"
-          prepend-icon="mdi-plus"
-          class="add-collection-btn mr-2"
-          @click="handleAdd"
-        >
-          Add Collection
-        </v-btn>
         <v-btn variant="text" prepend-icon="mdi-chart-line" @click="router.push({ name: 'progress' })">
           Progress
         </v-btn>
-        <v-btn variant="text" prepend-icon="mdi-tag-multiple" @click="categoriesDialog = true">
-          Categories
-        </v-btn>
         <v-btn variant="text" prepend-icon="mdi-refresh" :loading="isSyncing" @click="handlePull">
           Pull
+        </v-btn>
+        <v-btn class="add-collection-btn" variant="tonal" rounded="lg" @click="handleAdd">
+          New collection
         </v-btn>
       </div>
     </div>
@@ -55,7 +44,16 @@
       clearable
     />
 
-    <CollectionFilterBar v-model="selectedFilter" :options="filterOptions" :counts="filterCounts">
+    <CollectionFilterBar
+      v-model="selectedFilter"
+      :options="filterOptions"
+      :counts="filterCounts"
+      :categories="categories"
+      @add-category="addCategory"
+      @update-category="updateCategory"
+      @reorder-categories="reorderCategories"
+      @delete-category="handleDeleteCategory"
+    >
       <template #count>{{ visible.length }} of {{ collections.length }}</template>
     </CollectionFilterBar>
 
@@ -72,14 +70,6 @@
       @delete="handleDelete"
       @update="updateCollection"
       @move="moveCollection"
-    />
-
-    <CategoriesDialog
-      v-model="categoriesDialog"
-      :categories="categories"
-      :add-category="addCategory"
-      :rename-category="renameCategory"
-      :delete-category="handleDeleteCategory"
     />
 
     <CollectionListAssistant
@@ -102,7 +92,6 @@ import { syncAll } from '@/database'
 import { subCollectionsOf } from '@/utils/subCollections'
 import CollectionFilterBar from './collectionList/components/CollectionFilterBar.vue'
 import CollectionsTable from './collectionList/components/CollectionsTable.vue'
-import CategoriesDialog from './collectionList/components/CategoriesDialog.vue'
 import { useCollectionList } from './collectionList/composables/useCollectionList'
 import { useCollectionFilter } from './collectionList/composables/useCollectionFilter'
 import { useCollectionProgress } from './collectionList/composables/useCollectionProgress'
@@ -124,7 +113,8 @@ const {
   moveCollection,
   deleteCollection,
   addCategory,
-  renameCategory,
+  updateCategory,
+  reorderCategories,
   deleteCategory,
   pull
 } = useCollectionList()
@@ -139,8 +129,6 @@ const {
 } = useCollectionFilter(collections, categories)
 
 const { tiersByCollection, loadProgress } = useCollectionProgress()
-
-const categoriesDialog = ref(false)
 
 // The search narrows what the filter shows. A sub-collection found without
 // its parent is listed with its full path (collectionRows), so it's clear.
@@ -199,6 +187,8 @@ const handleDelete = async (id: string) => {
 }
 
 const handleDeleteCategory = async (id: string) => {
+  const title = categories.value.find(c => c.id === id)?.title
+  if (!confirm(`Delete the category "${title}"? Its collections become uncategorized.`)) return
   if (selectedFilter.value === id) selectedFilter.value = 'all'
   await deleteCategory(id)
 }
@@ -265,20 +255,12 @@ onMounted(async () => {
   flex-wrap: wrap;
 }
 
+/* Quiet and neutral like the other actions, just a bit more present. */
 .add-collection-btn {
+  margin-left: 4px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   text-transform: none;
-  padding-inline: 20px;
-  transition: transform 0.18s ease;
-}
-
-.add-collection-btn:hover {
-  transform: translateY(-1px);
-}
-
-.add-collection-btn:active {
-  transform: translateY(0);
 }
 
 .collection-search {

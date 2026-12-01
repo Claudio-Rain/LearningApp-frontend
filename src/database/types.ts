@@ -13,6 +13,9 @@ export interface Category extends Syncable {
   // null = root category. Unused for now (every category is a root); kept on the
   // schema so nested categories become pure UI/query work with no data migration.
   parentId?: string | null
+  // Position in the collections filter panel, set by dragging. Unset = never
+  // placed: listed after the placed ones, oldest first.
+  order?: number
   lastModified: string
   dateCreated: string
 }

@@ -14,6 +14,7 @@ import {
   syncAll
 } from '@/database'
 import type { Category, Collection } from '@/database/types'
+import { swatchFor } from '@/utils/categoryColors'
 import { dropCollection, type DropPosition } from '../filters'
 
 const now = () => formatISO(new Date())
@@ -118,14 +119,35 @@ export function useCollectionList() {
 
   // --- Categories ----------------------------------------------------------
 
-  const addCategory = async (title: string, color: string) => {
+  // A new category goes at the end of the list, in the next color along.
+  const addCategory = async (title: string) => {
     const at = now()
-    await createCategory({ title, color, parentId: null, dateCreated: at, lastModified: at })
+    const cats = categories.value
+    const order = cats.reduce((max, c) => Math.max(max, c.order ?? -1), cats.length - 1) + 1
+    await createCategory({ title, color: swatchFor(cats.length), parentId: null, order, dateCreated: at, lastModified: at })
     await afterCategoryWrite()
   }
 
-  const renameCategory = async (category: Category, title: string) => {
-    await editCategory({ ...category, title, lastModified: now() })
+  /** Change some fields of a category (title, color). */
+  const updateCategory = async (category: Category, changes: Partial<Category>) => {
+    await editCategory({ ...category, ...changes, lastModified: now() })
+    await afterCategoryWrite()
+  }
+
+  /** Store the order the categories were dragged into; shown right away. */
+  const reorderCategories = async (ids: string[]) => {
+    const byId = new Map(categories.value.map(c => [c.id, c]))
+    const lastModified = now()
+    const changed: Category[] = []
+    categories.value = ids.map((id, order) => {
+      const cat = byId.get(id)!
+      if (cat.order === order) return cat
+      const moved = { ...cat, order, lastModified }
+      changed.push(moved)
+      return moved
+    })
+    if (!changed.length) return
+    await Promise.all(changed.map(c => editCategory(c)))
     await afterCategoryWrite()
   }
 
@@ -164,7 +186,8 @@ export function useCollectionList() {
     moveCollection,
     deleteCollection,
     addCategory,
-    renameCategory,
+    updateCategory,
+    reorderCategories,
     deleteCategory,
     pull
   }
