@@ -1,13 +1,20 @@
 <template>
   <node-view-wrapper class="code-block">
-    <select v-model="selectedLanguage" contenteditable="false">
-      <option :value="null">auto</option>
-      <option disabled>—</option>
-      <option v-for="(language, index) in languages" :key="index" :value="language">
-        {{ language }}
-      </option>
-    </select>
-    <pre><code><node-view-content /></code></pre>
+    <!-- Just code. The language (still a picker) and a copy button fade in at
+         the top right only while the block is pointed at or being edited. -->
+    <div class="code-block-tools" contenteditable="false">
+      <select v-model="selectedLanguage" class="code-block-lang" title="Language">
+        <option :value="null">auto</option>
+        <option disabled>—</option>
+        <option v-for="(language, index) in languages" :key="index" :value="language">
+          {{ language }}
+        </option>
+      </select>
+      <button type="button" class="code-block-copy" :title="copied ? 'Copied' : 'Copy code'" @mousedown.prevent @click="copy">
+        <v-icon size="14">{{ copied ? 'mdi-check' : 'mdi-content-copy' }}</v-icon>
+      </button>
+    </div>
+    <pre class="code-block-pre"><code><node-view-content /></code></pre>
   </node-view-wrapper>
 </template>
 
@@ -25,6 +32,7 @@ export default {
   data() {
     return {
       languages: this.extension.options.lowlight.listLanguages(),
+      copied: false,
     }
   },
 
@@ -38,45 +46,105 @@ export default {
       },
     },
   },
+
+  methods: {
+    async copy() {
+      await navigator.clipboard.writeText(this.node.textContent)
+      this.copied = true
+      setTimeout(() => { this.copied = false }, 1500)
+    },
+  },
 }
 </script>
 
 <style lang="scss">
-.tiptap {
-  .code-block {
-    position: relative;
+.tiptap .code-block {
+  position: relative;
+  margin: 1.5rem 0;
+  border-radius: 0.5rem;
+  background: rgb(var(--v-theme-darkColor));
 
-    select {
-      position: absolute;
-      right: 0.5rem;
-      top: 0.5rem;
-      appearance: none;
-      -webkit-appearance: none;
-      -moz-appearance: none;
-      // Small and quiet until pointed at: it's a setting, not content.
-      font-size: 0.75rem;
+  .code-block-tools {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 0.4rem;
+    // Same color as the block, so it melts in instead of looking like a tab.
+    background: rgb(var(--v-theme-darkColor));
+    box-shadow: -12px 0 12px 2px rgb(var(--v-theme-darkColor));
+    color: rgba(var(--v-theme-lightColor), 0.6);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    user-select: none;
+  }
+
+  &:hover .code-block-tools,
+  &:focus-within .code-block-tools {
+    opacity: 1;
+  }
+
+  // On touch screens there's no hover: keep them faintly visible.
+  @media (hover: none) {
+    .code-block-tools {
       opacity: 0.7;
-      transition: opacity 0.15s ease;
-      padding: 0.1rem 1.4rem 0.1rem 0.45rem;
-      border-radius: 0.35rem;
+    }
+  }
+
+  // Looks like a label; highlighted only when pointed at.
+  .code-block-lang {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: inherit;
+    font-family: 'JetBrainsMono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
+    padding: 0.1rem 0.4rem;
+    border-radius: 0.3rem;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    &:hover,
+    &:focus-visible {
+      background: rgba(255, 255, 255, 0.07);
+      color: rgb(var(--v-theme-lightColor));
+    }
+
+    option {
       color: rgb(var(--v-theme-darkColor));
-      background-color: rgb(var(--v-theme-lightColor));
-      background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="Black" d="M7 10l5 5 5-5z"/></svg>');
-      background-repeat: no-repeat;
-      background-position: right 0.25rem center;
-      background-size: 1rem;
-
-      &:hover,
-      &:focus {
-        opacity: 1;
-      }
+      background: rgb(var(--v-theme-lightColor));
     }
+  }
 
-    // A long first line of code ran under the picker (on a laptop's editor
-    // column as much as on a phone), so the code starts below it.
-    pre {
-      padding-top: 2.3rem;
+  .code-block-copy {
+    display: grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 0.3rem;
+    color: inherit;
+    opacity: 0.8;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+
+    &:hover {
+      opacity: 1;
+      background: rgba(255, 255, 255, 0.07);
     }
+  }
+
+  // The block owns the frame; the <pre> is just the code area.
+  pre.code-block-pre {
+    margin: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0.75rem 1rem;
+    overflow-x: auto;
   }
 }
 </style>

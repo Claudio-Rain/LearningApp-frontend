@@ -175,7 +175,7 @@ onBeforeUnmount(() => editor.destroy())
 
   /* The shared .tiptap styles space code blocks out like body copy; a title
      needs them tight against the line above. */
-  pre {
+  .code-block {
     margin: 0.4rem 0;
   }
 
