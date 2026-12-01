@@ -11,6 +11,8 @@ export interface FilterOption {
   value: CollectionFilter
   label: string
   color: string
+  icon?: string
+  effect?: string
 }
 
 // Neutral accent colors for the built-in filter options.
@@ -23,7 +25,7 @@ export const filterOptions = (categories: Category[]): FilterOption[] => [
   { value: 'all', label: 'All', color: ALL_COLOR },
   { value: 'starred', label: 'Starred', color: STARRED_COLOR },
   { value: 'none', label: 'Uncategorized', color: UNCATEGORIZED_COLOR },
-  ...categories.map(c => ({ value: c.id!, label: c.title, color: c.color || DEFAULT_CATEGORY_COLOR }))
+  ...categories.map(c => ({ value: c.id!, label: c.title, color: c.color || DEFAULT_CATEGORY_COLOR, icon: c.icon, effect: c.effect }))
 ]
 
 /** A collection whose `starred` is always a boolean, so the table sorts on it. */

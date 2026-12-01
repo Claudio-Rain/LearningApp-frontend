@@ -7,18 +7,24 @@
   <div class="filter-select">
     <!-- The menu opens itself from its activator; only the sheet needs the click
          (setting it here too made the menu toggle shut on the same click). -->
-    <button ref="trigger" type="button" class="filter-trigger" @click="xs && (sheet = true)">
+    <button
+      ref="trigger"
+      type="button"
+      class="filter-trigger"
+      :class="{ 'filter-trigger--tinted': activeCategory }"
+      :style="activeCategory ? { '--cat-color': colorOf(activeCategory) } : undefined"
+      @click="xs && (sheet = true)"
+    >
       <v-icon v-if="active?.value === 'starred'" icon="mdi-star" size="14" :color="active.color" />
-      <span v-else-if="active && isCategory(active.value)" class="filter-dot" :style="{ backgroundColor: active.color }" />
-      <span class="filter-trigger__label">{{ active?.label ?? 'All' }}</span>
+      <CategoryMark v-else-if="active && isCategory(active.value)" :category="active" :size="14" />
+      <span class="filter-trigger__label" :class="categoryNameClass(active)">{{ active?.label ?? 'All' }}</span>
       <v-icon icon="mdi-chevron-down" size="18" />
     </button>
-    <span class="filter-shown"><slot name="count" /></span>
 
     <component
       :is="xs ? VBottomSheet : VMenu"
       v-model="sheet"
-      v-bind="xs ? {} : { activator: trigger ?? undefined, location: 'bottom start', maxHeight: 520, closeOnContentClick: false }"
+      v-bind="xs ? {} : { activator: trigger ?? undefined, location: 'bottom start', offset: 6, maxHeight: 560, closeOnContentClick: false }"
     >
       <v-card class="filter-sheet" :class="{ 'filter-sheet--menu': !xs }" :min-width="xs ? undefined : 280">
         <v-list density="comfortable" nav>
@@ -31,6 +37,7 @@
             <template #prepend>
               <span class="mark">
                 <v-icon v-if="opt.value === 'starred'" icon="mdi-star" size="16" :color="opt.color" />
+                <v-icon v-else :icon="opt.value === 'all' ? 'mdi-view-list-outline' : 'mdi-tag-off-outline'" size="16" class="mark-muted" />
               </span>
             </template>
             <v-list-item-title>{{ opt.label }}</v-list-item-title>
@@ -48,12 +55,13 @@
 
           <div ref="rowsEl">
             <v-list-item
-              v-for="cat in shown"
+              v-for="(cat, index) in shown"
               :key="cat.id"
               :data-cat-id="cat.id"
               :active="!editing && selected === cat.id"
               :link="!editing"
-              :class="{ 'cat-row--dragged': cat.id === dragId }"
+              :class="['cat-row', { 'cat-row--dragged': cat.id === dragId }, washClass(cat)]"
+              :style="{ '--cat-color': colorOf(cat), '--i': index }"
               @click="!editing && pick(cat.id!)"
             >
               <template #prepend>
@@ -61,30 +69,68 @@
                   <v-icon icon="mdi-drag-vertical" size="18" />
                 </span>
                 <span class="mark">
-                  <v-menu v-if="editing" location="bottom start">
-                    <template #activator="{ props: colorProps }">
-                      <button
-                        v-bind="colorProps"
-                        type="button"
-                        class="filter-dot filter-dot--pick"
-                        title="Change color"
-                        :style="{ backgroundColor: colorOf(cat) }"
-                      />
-                    </template>
-                    <v-card class="swatches" rounded="lg">
-                      <button
-                        v-for="swatch in CATEGORY_SWATCHES"
-                        :key="swatch"
-                        type="button"
-                        class="swatch"
-                        :style="{ backgroundColor: swatch }"
-                        @click="emit('update-category', cat, { color: swatch })"
-                      >
-                        <v-icon v-if="colorOf(cat) === swatch" icon="mdi-check" size="14" color="white" />
+                  <v-menu v-if="editing" location="bottom start" :close-on-content-click="false">
+                    <template #activator="{ props: lookProps }">
+                      <button v-bind="lookProps" type="button" class="look-btn" title="Color, icon and glow">
+                        <CategoryMark :category="cat" :size="15" tile />
                       </button>
+                    </template>
+                    <v-card class="look-picker" rounded="lg">
+                      <div class="look-picker__label">Color</div>
+                      <div class="look-grid">
+                        <button
+                          v-for="swatch in CATEGORY_SWATCHES"
+                          :key="swatch"
+                          type="button"
+                          class="swatch"
+                          :style="{ backgroundColor: swatch }"
+                          @click="emit('update-category', cat, { color: swatch })"
+                        >
+                          <v-icon v-if="colorOf(cat) === swatch" icon="mdi-check" size="14" color="white" />
+                        </button>
+                      </div>
+                      <div class="look-picker__label">Icon</div>
+                      <div class="look-grid">
+                        <button
+                          type="button"
+                          class="icon-choice"
+                          :class="{ 'icon-choice--on': !cat.icon }"
+                          title="Just the dot"
+                          @click="emit('update-category', cat, { icon: undefined })"
+                        >
+                          <span class="filter-dot" :style="{ backgroundColor: colorOf(cat) }" />
+                        </button>
+                        <button
+                          v-for="icon in CATEGORY_ICONS"
+                          :key="icon"
+                          type="button"
+                          class="icon-choice"
+                          :class="{ 'icon-choice--on': cat.icon === icon }"
+                          @click="emit('update-category', cat, { icon })"
+                        >
+                          <v-icon :icon="icon" size="18" :color="colorOf(cat)" />
+                        </button>
+                      </div>
+                      <!-- No names: each choice is a little row showing the look
+                           on this category itself. -->
+                      <div class="look-picker__label">Glow</div>
+                      <div class="effect-grid">
+                        <button
+                          v-for="fx in CATEGORY_EFFECTS"
+                          :key="fx.id"
+                          type="button"
+                          class="effect-choice"
+                          :class="[{ 'effect-choice--on': effectOf(cat).id === fx.id }, washClass({ ...cat, effect: fx.id })]"
+                          :style="{ '--cat-color': colorOf(cat), '--i': 0 }"
+                          :aria-label="fx.label"
+                          @click="emit('update-category', cat, { effect: fx.id })"
+                        >
+                          <CategoryMark :category="{ ...cat, effect: fx.id }" :size="13" tile />
+                        </button>
+                      </div>
                     </v-card>
                   </v-menu>
-                  <span v-else class="filter-dot" :style="{ backgroundColor: colorOf(cat) }" />
+                  <CategoryMark v-else :category="cat" :size="15" tile />
                 </span>
               </template>
               <input
@@ -95,7 +141,9 @@
                 @keydown.enter="($event.target as HTMLInputElement).blur()"
                 @blur="rename(cat, ($event.target as HTMLInputElement).value)"
               />
-              <v-list-item-title v-else>{{ cat.title }}</v-list-item-title>
+              <v-list-item-title v-else>
+                <span :class="categoryNameClass(cat)">{{ cat.title }}</span>
+              </v-list-item-title>
               <template #append>
                 <v-btn
                   v-if="editing"
@@ -140,7 +188,9 @@ import { useDisplay } from 'vuetify'
 import { VBottomSheet } from 'vuetify/components/VBottomSheet'
 import { VMenu } from 'vuetify/components/VMenu'
 import type { Category } from '@/database/types'
-import { CATEGORY_SWATCHES, DEFAULT_CATEGORY_COLOR, swatchFor } from '@/utils/categoryColors'
+import CategoryMark from '@/shared/components/CategoryMark.vue'
+import { CATEGORY_ICONS, CATEGORY_SWATCHES, DEFAULT_CATEGORY_COLOR, swatchFor } from '@/utils/categoryColors'
+import { CATEGORY_EFFECTS, categoryNameClass, effectOf } from '@/utils/categoryEffects'
 import type { CollectionFilter, FilterOption } from '../filters'
 
 const { xs } = useDisplay()
@@ -165,6 +215,16 @@ const BUILT_IN = new Set(['all', 'starred', 'none'])
 const isCategory = (value: CollectionFilter) => !BUILT_IN.has(value)
 const builtIns = computed(() => props.options.filter(o => !isCategory(o.value)))
 const colorOf = (cat: Category) => cat.color || DEFAULT_CATEGORY_COLOR
+
+// A category that glows also washes its row with its color, in the same
+// rhythm as the glow; one with the glow off gets no wash.
+const washClass = (cat: Category) => {
+  const id = effectOf(cat).id
+  if (id === 'love') return 'cat-row--loved'
+  return id === 'none' ? '' : `cat-wash cat-wash--${id}`
+}
+
+const activeCategory = computed(() => props.categories.find(c => c.id === selected.value))
 
 const sheet = ref(false)
 const trigger = ref<HTMLElement | null>(null)
@@ -298,9 +358,20 @@ onBeforeUnmount(stopDrag)
   background: rgba(var(--v-theme-on-surface), 0.11);
 }
 
-/* As a menu (wider screens) it's a dropdown, not a sheet. */
+/* As a menu (wider screens) it's a dropdown, not a sheet. The menu itself
+   scrolls; the card scrolling too gave two scrollbars and opened scrolled. */
 .filter-sheet.filter-sheet--menu {
+  max-height: none;
+  overflow: visible;
   border-radius: 10px !important;
+}
+
+.filter-trigger {
+  outline: none;
+}
+
+.filter-trigger:focus-visible {
+  box-shadow: 0 0 0 2px rgba(var(--v-theme-primary), 0.6);
 }
 
 .filter-trigger {
@@ -325,11 +396,6 @@ onBeforeUnmount(stopDrag)
   white-space: nowrap;
 }
 
-.filter-shown {
-  font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-}
-
 .filter-sheet {
   max-height: 70vh;
   overflow-y: auto;
@@ -338,12 +404,16 @@ onBeforeUnmount(stopDrag)
 
 /* Every row's leading mark sits in the same box, so the names line up. */
 .mark {
-  width: 18px;
-  margin-right: 14px;
+  width: 26px;
+  margin-right: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.mark-muted {
+  opacity: 0.6;
 }
 
 .filter-sheet .filter-dot {
@@ -351,13 +421,81 @@ onBeforeUnmount(stopDrag)
   height: 10px;
 }
 
-.filter-dot--pick {
-  width: 14px !important;
-  height: 14px !important;
-  padding: 0;
-  border: none;
+/* Edit mode: the tile itself opens the color, icon and glow picker. */
+.look-btn {
+  display: inline-flex;
+  border-radius: 7px;
   cursor: pointer;
-  box-shadow: 0 0 0 2px rgba(var(--v-theme-on-surface), 0.15);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.look-btn:hover {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 2px rgba(var(--v-theme-on-surface), 0.25);
+}
+
+.look-picker {
+  padding: 4px 12px 12px;
+}
+
+.look-picker__label {
+  margin: 8px 0 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.look-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 28px);
+  gap: 8px;
+}
+
+.icon-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.icon-choice:hover {
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.icon-choice--on {
+  background: rgba(var(--v-theme-on-surface), 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-on-surface), 0.3);
+}
+
+.effect-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.effect-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.effect-choice:hover {
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.effect-choice--on {
+  background: rgba(var(--v-theme-on-surface), 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-on-surface), 0.3);
 }
 
 .filter-count {
@@ -408,6 +546,55 @@ onBeforeUnmount(stopDrag)
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
 
+/* The row's wash: its color fading out to the right, behind the text
+   (isolation keeps it above the row's background, below its content). */
+.cat-wash {
+  isolation: isolate;
+}
+
+.cat-wash::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--cat-color) 24%, transparent), transparent 75%);
+}
+
+/* One slow rhythm for the whole panel. Wave rows brighten one after another
+   (each row starts a little later, by its place in the list), so a soft
+   light runs down the list. */
+.cat-wash--wave::before {
+  animation: wash-wave 7s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.35s - 7s);
+}
+
+@keyframes wash-wave {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+/* The love look's row: a faint rosy warmth across it. */
+.cat-row--loved {
+  background: linear-gradient(90deg, rgba(236, 64, 122, 0.12), rgba(236, 64, 122, 0) 70%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-wash::before {
+    animation: none !important;
+  }
+}
+
+/* The filter button takes on the chosen category's color. */
+.filter-trigger.filter-trigger--tinted {
+  background: color-mix(in srgb, var(--cat-color) 22%, rgba(var(--v-theme-on-surface), 0.06));
+}
+
+.filter-trigger.filter-trigger--tinted:hover {
+  background: color-mix(in srgb, var(--cat-color) 32%, rgba(var(--v-theme-on-surface), 0.06));
+}
+
 .name-input {
   width: 100%;
   min-width: 0;
@@ -432,13 +619,6 @@ onBeforeUnmount(stopDrag)
 
 .new-item {
   color: rgba(var(--v-theme-on-surface), 0.6);
-}
-
-.swatches {
-  display: grid;
-  grid-template-columns: repeat(4, 28px);
-  gap: 10px;
-  padding: 12px;
 }
 
 .swatch {

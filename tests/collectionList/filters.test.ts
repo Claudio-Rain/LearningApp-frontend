@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Category, Collection } from '@/database/types'
+import { DEFAULT_CATEGORY_COLOR } from '@/utils/categoryColors'
 import {
   collectionRows,
   dropCollection,
@@ -170,7 +171,7 @@ describe('filterOptions', () => {
     const options = filterOptions([category('c1', '#D32F2F'), category('c2')])
     expect(options.map(o => o.value)).toEqual(['all', 'starred', 'none', 'c1', 'c2'])
     expect(options[3]!.color).toBe('#D32F2F')
-    expect(options[4]!.color).toBe('#1976D2')
+    expect(options[4]!.color).toBe(DEFAULT_CATEGORY_COLOR)
   })
 })
 

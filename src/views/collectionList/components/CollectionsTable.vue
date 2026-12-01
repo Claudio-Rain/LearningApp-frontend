@@ -24,7 +24,7 @@
             @click="moveTo(cat.id ?? null)"
           >
             <template #prepend>
-              <span class="move-sheet__dot" :style="{ backgroundColor: cat.color }" />
+              <span class="move-sheet__mark"><CategoryMark :category="cat" /></span>
             </template>
             <v-list-item-title>{{ cat.title }}</v-list-item-title>
           </v-list-item>
@@ -49,11 +49,11 @@
       :headers="headers"
       :items="rows"
       :items-per-page="-1"
-      :hide-default-footer="compact"
+      hide-default-footer
+      :density="compact ? 'default' : 'comfortable'"
       :row-props="rowProps"
       class="rounded-lg collections-table"
       :class="compact ? 'collections-table--compact' : 'resizable-table'"
-      hover
       @click:row="onRowClick"
     >
       <template v-for="col in RESIZABLE_COLUMNS" #[`header.${col}`]="{ column }" :key="col">
@@ -121,11 +121,19 @@
             :title="collapsed.has(item.id!) ? 'Expand' : 'Collapse'"
             @click.stop="toggleCollapsed(item.id!)"
           >
-            <v-icon :icon="collapsed.has(item.id!) ? 'mdi-chevron-right' : 'mdi-chevron-down'" size="24" />
+            <v-icon :icon="collapsed.has(item.id!) ? 'mdi-chevron-right' : 'mdi-chevron-down'" :size="compact ? 24 : 18" />
           </span>
           <span v-else class="expander-spacer" />
           <div class="title-text">
-            <span class="collection-title">{{ item.label }}</span>
+            <div class="title-line">
+              <span class="collection-title" :class="{ 'collection-title--top': !item.isSub }" :title="item.label">{{ item.label }}</span>
+              <v-icon v-if="!compact && item.starred" icon="mdi-star" size="14" color="amber-darken-2" class="title-star" />
+            </div>
+            <!-- Only when there is one: an empty "Add description…" on every
+                 row was noise. It's written from the row menu. -->
+            <div v-if="!compact && item.description" class="collection-desc" :title="item.description">
+              {{ item.description }}
+            </div>
             <!-- On a phone the category and item columns don't fit, so they
                  ride along under the title. -->
             <div v-if="compact" class="title-meta">
@@ -147,20 +155,6 @@
         </div>
       </template>
 
-      <template #item.description="{ item }">
-        <v-text-field
-          :model-value="item.description ?? ''"
-          density="compact"
-          variant="plain"
-          placeholder="Add description..."
-          hide-details
-          class="description-field"
-          @click.stop
-          @change="(e: Event) => emit('update', stored(item), { description: (e.target as HTMLInputElement).value })"
-          @keydown.enter.prevent="(e: KeyboardEvent) => (e.target as HTMLInputElement).blur()"
-        />
-      </template>
-
       <!-- Categories only apply to top-level collections. -->
       <template #item.categoryId="{ item }">
         <CollectionCategoryMenu
@@ -173,7 +167,7 @@
 
       <!-- One number: everything inside, sub-collections included. -->
       <template #item.numberOfItems="{ item }">
-        <span :title="itemsTitle(item)" :class="{ 'items-empty': !item.totalItems }">{{ item.totalItems }}</span>
+        <span data-items :title="itemsTitle(item)" :class="{ 'items-empty': !item.totalItems }">{{ item.totalItems }}</span>
       </template>
 
       <template #item.actions="{ item }">
@@ -188,10 +182,25 @@
             @click="(e: MouseEvent) => openMenuFrom(e.currentTarget as HTMLElement, item)"
           />
         </div>
-        <div v-else class="action-cell" @click.stop>
-          <v-btn icon="mdi-school" variant="text" size="small" title="Study" @click="emit('study', item.id!)" />
-          <v-btn icon="mdi-pencil" variant="text" size="small" @click="emit('rename', stored(item))" />
-          <v-btn icon="mdi-delete" variant="text" size="small" @click="emit('delete', item.id!)" />
+        <!-- Shown on the row under the pointer (always on a touch screen). -->
+        <div v-else class="action-cell row-actions" :class="{ 'on-hover': !isTouchScreen }" @click.stop>
+          <v-btn
+            v-if="!isTouchScreen"
+            :icon="item.starred ? 'mdi-star' : 'mdi-star-outline'"
+            variant="text"
+            size="small"
+            :title="item.starred ? 'Unstar' : 'Star'"
+            @click="emit('update', stored(item), { starred: !item.starred })"
+          />
+          <v-btn icon="mdi-school-outline" variant="text" size="small" title="Study" @click="emit('study', item.id!)" />
+          <v-btn icon="mdi-pencil-outline" variant="text" size="small" title="Rename" @click="emit('rename', stored(item))" />
+          <v-btn
+            icon="mdi-dots-horizontal"
+            variant="text"
+            size="small"
+            title="More"
+            @click="(e: MouseEvent) => openMenuFrom(e.currentTarget as HTMLElement, item)"
+          />
         </div>
       </template>
     </v-data-table>
@@ -239,11 +248,10 @@
             title="Rename"
             @click="runAndClose(() => emit('rename', stored(menu.row!)))"
           />
-          <!-- The description column is hidden on a phone; it's edited from here. -->
+          <!-- Descriptions are written here; the row only shows one that exists. -->
           <v-list-item
-            v-if="compact"
             prepend-icon="mdi-text"
-            title="Edit description"
+            :title="menu.row.description ? 'Edit description' : 'Add description'"
             @click="runAndClose(() => editDescription(menu.row!))"
           />
           <v-list-item
@@ -295,6 +303,7 @@ import {
 } from '../filters'
 import { useResizableColumns } from '../composables/useResizableColumns'
 import CollectionCategoryMenu from './CollectionCategoryMenu.vue'
+import CategoryMark from '@/shared/components/CategoryMark.vue'
 
 const props = defineProps<{
   /** The collections the filter shows. */
@@ -306,7 +315,7 @@ const props = defineProps<{
   progress: Map<string, TierCounts>
   /** Creates a collection inside or right after another; resolves once saved. */
   addCollectionAt: (title: string, targetId: string, position: 'inside' | 'after') => Promise<unknown>
-  /** Phone list: leave each row's category out (the filter is one category). */
+  /** Leave each row's category out: the filter is already one category. */
   hideCategory?: boolean
 }>()
 
@@ -321,17 +330,20 @@ const emit = defineEmits<{
   move: [id: string, targetId: string | null, position: DropPosition]
 }>()
 
-const INDENT = 20
+const INDENT = 22
 const COMPACT_INDENT = 12
-const RESIZABLE_COLUMNS = ['title', 'description', 'categoryId', 'numberOfItems', 'progress', 'actions']
-const ACTIONS_WIDTH = 124
-// A touch screen fits the drag grip beside the star.
-const GRIP_WIDTH = isTouchScreen ? 40 : 0
-const STAR_WIDTH = 52 + GRIP_WIDTH
+// The title takes whatever room is left, so only the others are resizable.
+const RESIZABLE_COLUMNS = ['categoryId', 'numberOfItems', 'progress']
+const ACTIONS_WIDTH = isTouchScreen ? 124 : 164
+// The star column is only for a touch screen, which has no hover to show the
+// star button on and needs the drag grip beside it. Elsewhere a starred
+// collection shows a star after its title, and the button is with the row's
+// other actions.
+const STAR_WIDTH = 92
 
-// A phone gets star, title, progress and a menu button; a tablet drops only
-// the description; wider screens get every column.
-const { xs, smAndDown } = useDisplay()
+// A phone gets title, progress and a menu button; wider screens get star,
+// title (with its description under it), category, items and progress.
+const { xs } = useDisplay()
 const compact = xs
 /** Phone: rows show their drag grip (turned on from the row menu). */
 const reordering = ref(false)
@@ -349,12 +361,9 @@ const moveTo = (categoryId: string | null) => {
 }
 
 const { widths, startResize } = useResizableColumns({
-  title: 180,
-  description: 320,
-  categoryId: 160,
+  categoryId: 150,
   numberOfItems: 80,
-  progress: 150,
-  actions: 120
+  progress: 170
 })
 
 // Rows come in tree order (the dragged order within each level), so the table
@@ -370,13 +379,14 @@ const headers = computed(() => {
     ]
   }
   return [
-    { title: '', key: 'starred', sortable: false, align: 'center' as const, width: STAR_WIDTH, minWidth: STAR_WIDTH },
-    { title: 'Title', key: 'title', sortable: false, width: widths.value.title },
-    ...(smAndDown.value
+    ...(isTouchScreen
+      ? [{ title: '', key: 'starred', sortable: false, align: 'center' as const, width: STAR_WIDTH, minWidth: STAR_WIDTH }]
+      : []),
+    { title: 'Title', key: 'title', sortable: false },
+    ...(props.hideCategory
       ? []
-      : [{ title: 'Description', key: 'description', sortable: false, width: widths.value.description }]),
-    { title: 'Category', key: 'categoryId', sortable: false, width: widths.value.categoryId },
-    { title: 'Items', key: 'numberOfItems', sortable: false, align: 'center' as const, width: widths.value.numberOfItems },
+      : [{ title: 'Category', key: 'categoryId', sortable: false, width: widths.value.categoryId }]),
+    { title: 'Items', key: 'numberOfItems', sortable: false, align: 'end' as const, width: widths.value.numberOfItems },
     { title: 'Progress', key: 'progress', sortable: false, width: widths.value.progress },
     { title: '', key: 'actions', sortable: false, align: 'center' as const, width: ACTIONS_WIDTH, minWidth: ACTIONS_WIDTH }
   ]
@@ -822,27 +832,83 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
   position: relative;
 }
 
+/* No box around it: the rows sit on the page, split by hairlines. */
 .collections-table {
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-}
-
-/* The row the arrow keys are on. */
-.collections-table :deep(tr.cursor-row) {
-  background: rgba(var(--v-theme-primary), 0.14);
-  box-shadow: inset 3px 0 0 rgb(var(--v-theme-primary));
-}
-
-/* Vuetify tables default to 0.875rem; match the item list's 1rem titles. */
-.collections-table :deep(td) {
-  font-size: 1rem;
+  background: transparent !important;
 }
 
 .collections-table :deep(th) {
-  font-size: 0.9rem;
+  height: 36px !important;
+  font-size: 0.72rem;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(var(--v-theme-on-surface), 0.45) !important;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.1) !important;
+}
+
+.collections-table :deep(td) {
+  font-size: 0.95rem;
 }
 
 .collections-table :deep(tbody tr) {
   cursor: pointer;
+}
+
+/* Wider screens: no lines at all; bold top-level titles and the indent
+   already show the groups. The table reaches out by its cell padding, so the
+   titles line up with the search box above and the hover highlight sticks
+   out a little on both sides. */
+.resizable-table {
+  margin-inline: -16px;
+}
+
+.resizable-table :deep(tbody td),
+.resizable-table :deep(th) {
+  border-bottom: none !important;
+}
+
+/* The row under the pointer: a soft, rounded highlight. */
+.resizable-table :deep(tbody tr:hover > td) {
+  background: rgba(var(--v-theme-on-surface), 0.045);
+}
+
+.resizable-table :deep(tbody tr > td:first-child) {
+  border-radius: 8px 0 0 8px;
+}
+
+.resizable-table :deep(tbody tr > td:last-child) {
+  border-radius: 0 8px 8px 0;
+}
+
+/* The row the arrow keys are on. */
+.resizable-table :deep(tbody tr.cursor-row > td) {
+  background: rgba(var(--v-theme-primary), 0.12);
+}
+
+.collections-table--compact :deep(tr.cursor-row) {
+  background: rgba(var(--v-theme-primary), 0.12);
+}
+
+/* Things only the row under the pointer (or the keyboard's row) shows. */
+.on-hover {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.collections-table :deep(tr:hover .on-hover),
+.collections-table :deep(tr.cursor-row .on-hover),
+.collections-table :deep(.on-hover:focus-within),
+.collections-table :deep(.on-hover:focus-visible) {
+  opacity: 1;
+}
+
+.row-actions :deep(.v-btn) {
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.row-actions :deep(.v-btn:hover) {
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .collections-table :deep(tr.row--dragging) {
@@ -876,15 +942,15 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
 }
 
 .expander {
-  border-radius: 8px;
+  border-radius: 6px;
   cursor: pointer;
-  color: rgba(var(--v-theme-on-surface), 0.7);
+  color: rgba(var(--v-theme-on-surface), 0.45);
 }
 
 .expander:hover {
@@ -892,13 +958,44 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
   color: rgb(var(--v-theme-on-surface));
 }
 
+/* Top-level collections lead; the ones inside them sit a step back. */
 .collection-title {
-  font-weight: 500;
-  color: rgba(var(--v-theme-on-surface), 0.82);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  color: rgba(var(--v-theme-on-surface), 0.78);
+}
+
+.collection-title--top {
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.94);
+}
+
+.title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title-star {
+  flex-shrink: 0;
+}
+
+.collection-desc {
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  color: rgba(var(--v-theme-on-surface), 0.45);
 }
 
 .title-text {
   min-width: 0;
+  flex: 1;
 }
 
 .star-cell {
@@ -960,6 +1057,7 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
 }
 
 .collections-table--compact .collection-title {
+  white-space: normal;
   overflow-wrap: anywhere;
   font-size: 1rem;
   font-weight: 600;
@@ -982,11 +1080,11 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
   border-radius: 16px 16px 0 0 !important;
 }
 
-.move-sheet__dot {
-  width: 10px;
-  height: 10px;
-  margin: 0 17px 0 3px;
-  border-radius: 50%;
+.move-sheet__mark {
+  display: inline-flex;
+  justify-content: center;
+  width: 16px;
+  margin-right: 14px;
 }
 
 .move-sheet__none {
@@ -1079,28 +1177,33 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
 .progress-bar {
   flex: 1;
   min-width: 40px;
-  height: 5px;
-  border-radius: 3px;
+  height: 4px;
+  border-radius: 2px;
   overflow: hidden;
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
 
 .progress-fill {
   height: 100%;
-  border-radius: 3px;
+  border-radius: 2px;
   background: rgb(var(--v-theme-barGood));
 }
 
 .progress-pct {
-  min-width: 3ch;
+  min-width: 4ch;
   text-align: right;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
-  color: rgba(var(--v-theme-on-surface), 0.65);
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.collections-table :deep(td:has(> [data-items])) {
+  font-variant-numeric: tabular-nums;
+  color: rgba(var(--v-theme-on-surface), 0.6);
 }
 
 .items-empty {
-  color: rgba(var(--v-theme-on-surface), 0.3);
+  color: rgba(var(--v-theme-on-surface), 0.25);
 }
 
 /* --- right-click menu --- */
@@ -1131,15 +1234,6 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
   display: flex;
   justify-content: flex-end;
   gap: 4px;
-}
-
-.description-field :deep(input) {
-  font-size: 0.95rem;
-  color: rgba(var(--v-theme-on-surface), 0.55) !important;
-}
-
-.description-field :deep(input::placeholder) {
-  color: rgba(var(--v-theme-on-surface), 0.25) !important;
 }
 </style>
 

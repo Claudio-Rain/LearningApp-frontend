@@ -3,7 +3,8 @@
     <template #activator="{ props: activator }">
       <!-- Plain (phone list): just the dot and the name, as part of the row's details. -->
       <span v-if="plain && current" class="category-plain" v-bind="activator" @click.stop>
-        <span class="category-plain__dot" :style="{ backgroundColor: current.color }" />{{ current.title }}
+        <CategoryMark :category="current" :size="12" />
+        <span :class="categoryNameClass(current)">{{ current.title }}</span>
       </span>
       <v-chip
         v-else-if="current"
@@ -14,8 +15,8 @@
         v-bind="activator"
         @click.stop
       >
-        <v-icon icon="mdi-circle" size="8" :color="current.color" class="mr-1" />
-        {{ current.title }}
+        <CategoryMark :category="current" :size="13" class="mr-1" />
+        <span :class="categoryNameClass(current)">{{ current.title }}</span>
         <v-icon icon="mdi-menu-down" size="small" end />
       </v-chip>
       <v-chip
@@ -39,7 +40,7 @@
         @click="emit('assign', cat.id ?? null)"
       >
         <template #prepend>
-          <v-icon :color="cat.color" icon="mdi-circle" size="x-small" />
+          <span class="menu-mark"><CategoryMark :category="cat" :size="14" /></span>
         </template>
         <v-list-item-title>{{ cat.title }}</v-list-item-title>
       </v-list-item>
@@ -56,6 +57,8 @@
 
 <script setup lang="ts">
 import type { Category } from '@/database/types'
+import CategoryMark from '@/shared/components/CategoryMark.vue'
+import { categoryNameClass } from '@/utils/categoryEffects'
 
 /** The category cell of a collection row: shows its category and reassigns it. */
 defineProps<{
@@ -80,10 +83,11 @@ const emit = defineEmits<{ assign: [categoryId: string | null] }>()
   cursor: pointer;
 }
 
-.category-plain__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.menu-mark {
+  display: inline-flex;
+  justify-content: center;
+  width: 16px;
+  margin-right: 12px;
 }
 
 .add-category-chip {

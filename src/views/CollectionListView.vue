@@ -3,7 +3,6 @@
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title">Collections</h1>
-        <span v-if="!xs" class="page-count">{{ visible.length }} of {{ collections.length }}</span>
       </div>
       <!-- On a phone: a quiet + and a ⋯ menu, so the big title leads. -->
       <div v-if="xs" class="header-actions header-actions--phone">
@@ -19,10 +18,10 @@
         </v-menu>
       </div>
       <div v-else class="header-actions">
-        <v-btn variant="text" prepend-icon="mdi-chart-line" @click="router.push({ name: 'progress' })">
+        <v-btn class="header-btn" variant="text" prepend-icon="mdi-chart-line" @click="router.push({ name: 'progress' })">
           Progress
         </v-btn>
-        <v-btn variant="text" prepend-icon="mdi-refresh" :loading="isSyncing" @click="handlePull">
+        <v-btn class="header-btn" variant="text" prepend-icon="mdi-refresh" :loading="isSyncing" @click="handlePull">
           Pull
         </v-btn>
         <v-btn class="add-collection-btn" variant="tonal" rounded="lg" @click="handleAdd">
@@ -53,9 +52,7 @@
       @update-category="updateCategory"
       @reorder-categories="reorderCategories"
       @delete-category="handleDeleteCategory"
-    >
-      <template #count>{{ visible.length }} of {{ collections.length }}</template>
-    </CollectionFilterBar>
+    />
 
     <CollectionsTable
       :collections="visible"
@@ -223,7 +220,7 @@ onMounted(async () => {
 
 .page-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
@@ -243,9 +240,12 @@ onMounted(async () => {
   margin: 0;
 }
 
-.page-count {
-  font-size: 0.85rem;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+/* Quiet, sentence-case actions; the new-collection button is the one with a fill. */
+.header-btn {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: rgba(var(--v-theme-on-surface), 0.7);
 }
 
 .header-actions {

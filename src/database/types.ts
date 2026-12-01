@@ -10,6 +10,12 @@ export interface Category extends Syncable {
   title: string
   // Hex color for the category chip, e.g. '#1976D2'.
   color?: string
+  // Material Design icon shown instead of the dot, e.g. 'mdi-heart'. Unset =
+  // the dot. The heart has its own look (see utils/categoryColors.ts).
+  icon?: string
+  // Animated look (see utils/categoryEffects.ts), e.g. 'winter'. Unset = from
+  // the icon: the heart is 'love', any other icon 'power', no icon 'none'.
+  effect?: string
   // null = root category. Unused for now (every category is a root); kept on the
   // schema so nested categories become pure UI/query work with no data migration.
   parentId?: string | null
