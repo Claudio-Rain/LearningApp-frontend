@@ -186,7 +186,7 @@ import { watch, onBeforeUnmount } from 'vue'
 import type { JSONContent } from '@tiptap/vue-3'
 import { Editor, EditorContent, VueNodeViewRenderer } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
-import Image from '@tiptap/extension-image'
+import { ResizableImage } from '../tiptap/resizableImage'
 import Color from '@tiptap/extension-color'
 import TextStyle from '@tiptap/extension-text-style'
 import Underline from '@tiptap/extension-underline'
@@ -235,7 +235,7 @@ const editor = new Editor({
   editable: !props.readonly,
   extensions: [
     StarterKit,
-    Image,
+    ResizableImage,
     Color,
     TextStyle,
     Underline,
@@ -356,30 +356,44 @@ onBeforeUnmount(() => editor.destroy())
     }
   }
 
+  // Plain buttons inside one framed bar (below), not a row of little boxes.
   .v-btn {
-    color: rgba(var(--v-theme-on-surface), 0.7);
-    border-radius: 8px;
+    color: rgba(var(--v-theme-on-surface), 0.65);
+    border-radius: 7px;
     transition: background-color 0.15s ease, color 0.15s ease;
-    border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
 
     // Compact icon buttons: at 40px the toolbar didn't fit one row of a
     // laptop's editor column, and the Answer button wrapped onto its own.
     &.v-btn--icon {
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
 
       .v-icon {
-        font-size: 20px;
+        font-size: 19px;
       }
     }
 
     &:hover {
-      background-color: rgba(var(--v-theme-on-surface), 0.06);
+      background-color: rgba(var(--v-theme-on-surface), 0.08);
+      color: rgb(var(--v-theme-on-surface));
     }
 
+    // On, but quiet: a tint and the accent color rather than a solid block.
     &.is-active {
-      background-color: rgb(var(--v-theme-primary));
-      color: rgb(var(--v-theme-on-primary));
+      background-color: rgba(var(--v-theme-primary), 0.18);
+      color: rgb(var(--v-theme-primary));
+    }
+  }
+
+  // Wider screens: a plain row of icons in the page's flow (no frame, no
+  // shadow, not floating: all three were tried and looked heavy), with
+  // Answer at its far end.
+  @media (min-width: 600px) {
+    gap: 2px;
+    margin-bottom: 16px;
+
+    .answer-btn {
+      margin-left: auto;
     }
   }
 

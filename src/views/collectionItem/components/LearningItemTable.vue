@@ -3,32 +3,51 @@
        magnifier. They narrow the view only; the # column keeps each item's
        place in the full list. -->
   <div v-if="items.length > 0" class="item-filters">
+    <!-- Each filter is a pill sized to what it says: its name, or what's
+         picked ("Weak +2"). It opens a checklist. -->
     <div class="item-filters__row">
-      <v-select
+      <v-menu
         v-for="f in selectFilters"
         :key="f.key"
-        v-model="filters[f.key]"
-        :items="f.options"
-        :label="f.label"
-        :prepend-inner-icon="f.icon"
-        variant="outlined"
-        density="compact"
-        multiple
-        hide-details
-        class="item-filters__select"
+        location="bottom start"
+        offset="4"
+        :close-on-content-click="false"
       >
-        <!-- One short line however many are picked: "Weak +2". -->
-        <template #selection="{ item, index }">
-          <span v-if="index === 0" class="item-filters__value">{{ item.title }}</span>
-          <span v-else-if="index === 1" class="item-filters__more">+{{ filters[f.key].length - 1 }}</span>
+        <template #activator="{ props: menuProps }">
+          <button
+            v-bind="menuProps"
+            type="button"
+            class="filter-pill"
+            :class="{ 'filter-pill--on': filters[f.key].length > 0 }"
+          >
+            <v-icon :icon="f.icon" size="15" />
+            <span class="filter-pill__label">{{ pillLabel(f) }}</span>
+            <v-icon icon="mdi-chevron-down" size="16" class="filter-pill__chevron" />
+          </button>
         </template>
-      </v-select>
+        <v-card rounded="lg" min-width="200">
+          <v-list density="compact">
+            <v-list-subheader>{{ f.label }}</v-list-subheader>
+            <v-list-item v-for="o in f.options" :key="o.value" @click="toggleOption(f.key, o.value)">
+              <template #prepend>
+                <v-icon
+                  :icon="isPicked(f.key, o.value) ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'"
+                  :color="isPicked(f.key, o.value) ? 'primary' : undefined"
+                  size="18"
+                />
+              </template>
+              <v-list-item-title>{{ o.title }}</v-list-item-title>
+            </v-list-item>
+          </v-list>
+        </v-card>
+      </v-menu>
       <v-btn
         :icon="searchOpen ? 'mdi-magnify-close' : 'mdi-magnify'"
         size="small"
         :variant="filters.query ? 'tonal' : 'text'"
         :color="filters.query ? 'primary' : undefined"
         :title="searchOpen ? 'Close search' : 'Search questions and answers'"
+        class="item-filters__search-btn"
         @click="toggleSearch"
       />
     </div>
@@ -65,7 +84,6 @@
     density="compact"
     class="item-table"
     :class="{ 'item-table--dragging': dragId, 'item-table--reorderable': canDrag }"
-    hover
     no-data-text="No items match these filters"
     :row-props="rowProps"
     @click:row="onRowClick"
@@ -166,20 +184,40 @@ const sorted = computed(() => sortByPosition(props.items))
 const filters = reactive(emptyItemFilters())
 
 const selectFilters = [
-  { key: 'strength', label: 'How well you know it', icon: 'mdi-chart-line', options: strengthFilterOptions() },
+  { key: 'strength', short: 'Strength', label: 'How well you know it', icon: 'mdi-chart-line', options: strengthFilterOptions() },
   {
     key: 'priority',
+    short: ITEM_LABEL_DEFS.priority.title,
     label: ITEM_LABEL_DEFS.priority.title,
     icon: ITEM_LABEL_DEFS.priority.icon,
     options: labelFilterOptions('priority'),
   },
   {
     key: 'difficulty',
+    short: ITEM_LABEL_DEFS.difficulty.title,
     label: ITEM_LABEL_DEFS.difficulty.title,
     icon: ITEM_LABEL_DEFS.difficulty.icon,
     options: labelFilterOptions('difficulty'),
   },
 ] as const
+
+type FilterKey = (typeof selectFilters)[number]['key']
+type Picked = (string | number)[]
+
+const picked = (key: FilterKey) => filters[key] as unknown as Picked
+const isPicked = (key: FilterKey, value: string | number) => picked(key).includes(value)
+const toggleOption = (key: FilterKey, value: string | number) => {
+  const now = picked(key)
+  ;(filters[key] as unknown as Picked) = now.includes(value) ? now.filter(v => v !== value) : [...now, value]
+}
+
+/** The pill's text: the filter's name, or what's picked ("Weak", "Weak +2"). */
+const pillLabel = (f: (typeof selectFilters)[number]) => {
+  const values = picked(f.key)
+  if (!values.length) return f.short
+  const first = (f.options as readonly { value: string | number; title: string }[]).find(o => o.value === values[0])?.title ?? ''
+  return values.length > 1 ? `${first} +${values.length - 1}` : first
+}
 
 // The search hides behind the magnifier; closing it also clears it, so a
 // hidden search can never be quietly filtering the list.
@@ -375,30 +413,49 @@ const onRowClick = (_event: unknown, { item }: { item: LearningItem }) => {
 .item-filters__row {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.item-filters__row {
   flex-wrap: wrap;
+  gap: 6px;
 }
 
-/* Three across, with the search button on the same row, when there's room;
-   wrapping on a narrow list. At 150px each the button dropped to a row of its
-   own in the 520px list. */
-.item-filters__select {
-  flex: 1 1 110px;
-  min-width: 0;
+.item-filters__search-btn {
+  margin-left: auto;
+  color: rgba(var(--v-theme-on-surface), 0.6);
 }
 
-.item-filters__value {
-  white-space: nowrap;
+/* The same pill as the collections filter. */
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  max-width: 200px;
+  padding: 0 6px 0 10px;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  color: rgba(var(--v-theme-on-surface), 0.75);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filter-pill:hover {
+  background: rgba(var(--v-theme-on-surface), 0.1);
+}
+
+.filter-pill--on {
+  background: rgba(var(--v-theme-primary), 0.16);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.filter-pill__label {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.item-filters__more {
-  margin-left: 4px;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+.filter-pill__chevron {
+  opacity: 0.6;
 }
 
 .item-filters__search {
@@ -514,7 +571,8 @@ const onRowClick = (_event: unknown, { item }: { item: LearningItem }) => {
   text-overflow: ellipsis;
   display: block;
   width: 100%;
-  font-size: 1rem;
+  font-size: 0.95rem;
+  color: rgba(var(--v-theme-on-surface), 0.85);
 }
 
 /* .item-table is this component's root, so it goes outside :deep() — inside
@@ -533,9 +591,41 @@ const onRowClick = (_event: unknown, { item }: { item: LearningItem }) => {
   padding-bottom: 80px;
 }
 
-:deep(tr.selected-row) {
-  background: rgba(var(--v-theme-on-surface), 0.06) !important;
-  box-shadow: inset 2px 0 0 0 rgba(var(--v-theme-on-surface), 0.87);
+/* Rows sit a little in from the edges, so their rounded highlight (hover, or
+   the open item) reads as a highlight, not a band across the pane. */
+.item-table :deep(table) {
+  padding-inline: 8px;
+  border-collapse: separate;
+}
+
+.item-table :deep(tbody tr > td:first-child) {
+  border-radius: 8px 0 0 8px;
+}
+
+.item-table :deep(tbody tr > td:last-child) {
+  border-radius: 0 8px 8px 0;
+}
+
+.item-table :deep(tbody tr:hover > td) {
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.item-table :deep(tbody tr.selected-row > td) {
+  background: rgba(var(--v-theme-primary), 0.14) !important;
+}
+
+.item-table :deep(tbody tr.selected-row .item-title) {
+  font-weight: 500;
+}
+
+/* Column headers: small, quiet, out of the way. */
+.item-table :deep(th) {
+  height: 30px !important;
+  font-size: 0.7rem;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(var(--v-theme-on-surface), 0.45) !important;
 }
 
 :deep(.delete-btn) {

@@ -1,50 +1,39 @@
 <template>
+  <!-- The collection's name, then its few actions: Study leads, a + adds an
+       item, and the rarer ones (pull, start over) wait in the ⋯ menu so
+       nothing destructive sits in plain sight. -->
   <div class="panel-header">
-    <div class="panel-title">{{ title }}</div>
-    <div class="header-buttons">
-      <v-btn
-        size="small"
-        variant="tonal"
-        prepend-icon="mdi-sync"
-        :loading="isPulling"
-        title="Pull latest items from Firebase"
-        class="action-btn"
-        @click="emit('pull')"
-      >
-        Pull
-      </v-btn>
-      <v-btn
-        color="primary"
-        size="small"
-        variant="flat"
-        prepend-icon="mdi-plus"
-        class="action-btn"
-        @click="emit('add')"
-      >
-        Add
-      </v-btn>
-      <v-btn
-        color="primary"
-        size="small"
-        variant="tonal"
-        prepend-icon="mdi-play-circle-outline"
-        class="action-btn"
-        @click="emit('study')"
-      >
+    <h2 class="panel-title" dir="auto" :title="title">{{ title }}</h2>
+    <div class="header-actions">
+      <button type="button" class="study-btn" @click="emit('study')">
+        <v-icon icon="mdi-play" size="16" />
         Study
-      </v-btn>
-      <v-btn
-        color="error"
-        size="small"
-        variant="tonal"
-        :prepend-icon="isClearing ? 'mdi-loading mdi-spin' : 'mdi-history'"
-        :disabled="isClearing || !canClear"
-        title="Clear your progress so you can study this collection fresh"
-        class="action-btn"
-        @click="emit('clear-history')"
-      >
-        {{ clearProgress || 'Start over' }}
-      </v-btn>
+      </button>
+      <v-btn icon="mdi-plus" variant="text" size="small" title="New item" class="quiet-btn" @click="emit('add')" />
+      <v-menu location="bottom end">
+        <template #activator="{ props: menuProps }">
+          <v-btn
+            v-bind="menuProps"
+            icon="mdi-dots-horizontal"
+            variant="text"
+            size="small"
+            title="More"
+            class="quiet-btn"
+            :loading="isPulling || isClearing"
+          />
+        </template>
+        <v-list density="compact" min-width="220">
+          <v-list-item prepend-icon="mdi-sync" title="Pull latest items" @click="emit('pull')" />
+          <v-list-item
+            prepend-icon="mdi-history"
+            :title="clearProgress || 'Start over'"
+            subtitle="Clear your progress here"
+            base-color="error"
+            :disabled="isClearing || !canClear"
+            @click="emit('clear-history')"
+          />
+        </v-list>
+      </v-menu>
     </div>
   </div>
 </template>
@@ -69,30 +58,67 @@ const emit = defineEmits<{
 <style scoped>
 .panel-header {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 16px;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 12px 10px 16px;
   flex-shrink: 0;
 }
 
-.header-buttons {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.action-btn {
-  border-radius: 8px !important;
-  font-weight: 500 !important;
-  letter-spacing: 0.01em !important;
-  text-transform: none !important;
-}
-
 .panel-title {
-  font-size: 1rem;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.15rem;
   font-weight: 600;
-  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* The page's one call to action: a blue gradient pill with a soft glow that
+   warms up under the pointer. */
+.study-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  margin-right: 6px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7aa2f7 0%, #5cc8f0 100%);
+  color: #0b1220;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(122, 162, 247, 0.35), 0 4px 14px rgba(92, 200, 240, 0.18);
+  transition: box-shadow 0.2s ease, transform 0.2s ease, filter 0.2s ease;
+}
+
+.study-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 1px rgba(122, 162, 247, 0.5), 0 6px 22px rgba(92, 200, 240, 0.35);
+}
+
+.study-btn:active {
+  transform: translateY(0);
+}
+
+.study-btn:focus-visible {
+  outline: 2px solid #5cc8f0;
+  outline-offset: 2px;
+}
+
+.quiet-btn {
+  color: rgba(var(--v-theme-on-surface), 0.6);
 }
 </style>

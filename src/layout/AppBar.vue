@@ -40,11 +40,11 @@
           </template>
           <v-list-item-title class="font-weight-bold">Study</v-list-item-title>
           <template #append>
-            <v-chip size="x-small" color="primary" variant="flat" class="kbd-chip">⏎</v-chip>
+            <kbd class="kbd-key" title="Press Enter anywhere to study">⏎</kbd>
           </template>
         </v-list-item>
 
-        <v-list-subheader class="nav-subheader">MANAGE</v-list-subheader>
+        <v-list-subheader class="nav-subheader">Manage</v-list-subheader>
 
         <v-list-item :to="{ name: 'studyOptions' }" rounded="lg" class="nav-item my-1">
           <template #prepend>
@@ -144,10 +144,9 @@ onUnmounted(() => {
 } */
 
 .toolbar-title {
-  letter-spacing: 2px;
-  font-size: 1rem;
-  /* margin-left: 1rem; */
-  text-transform: uppercase;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 /* Drawer */
@@ -155,31 +154,49 @@ onUnmounted(() => {
   border-right: 0px solid rgba(var(--v-border-color), 0.08);
 }
 
+/* Lined up with the items' icons, small and quiet. */
 .nav-subheader {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 1px;
-  opacity: 0.5;
-  margin-top: 8px;
+  min-height: 28px !important;
+  margin-top: 14px;
+  padding-inline-start: 12px !important;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(var(--v-theme-on-surface), 0.45);
 }
 
-/* Nav items */
+/* Nav items: a calm row, the icon close to its label. */
 .nav-item {
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  min-height: 38px !important;
+  font-size: 0.875rem;
+  transition: background-color 0.15s ease;
 }
 
-.nav-item:hover {
-  transform: translateX(3px);
-  background: rgba(var(--v-theme-primary), 0.06);
+.nav-item :deep(.v-list-item__spacer) {
+  width: 14px !important;
+}
+
+.nav-item :deep(.v-list-item-title) {
+  font-size: 0.875rem;
+}
+
+.nav-item:not(.v-list-item--active):hover {
+  background: rgba(var(--v-theme-on-surface), 0.05);
 }
 
 .study-btn {
-  background: rgba(var(--v-theme-primary), 0.12);
+  background: rgba(var(--v-theme-primary), 0.1);
 }
 
-.kbd-chip {
-  font-size: 0.7rem;
-  font-weight: 700;
-  opacity: 0.85;
+/* The Enter shortcut, drawn as a small key. */
+.kbd-key {
+  padding: 0 6px;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  line-height: 18px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-on-surface), 0.2), inset 0 -1px 0 rgba(var(--v-theme-on-surface), 0.2);
 }
 </style>

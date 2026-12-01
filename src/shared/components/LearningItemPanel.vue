@@ -229,6 +229,31 @@ const handleTitleInput = (doc: JSONContent) => {
   padding: 2px 0 8px 16px;
 }
 
+/* Wider screens: the whole pane, with one even margin, so the title, the
+   labels, the toolbar and the text all share the same two edges. (A centered,
+   narrower column was tried and looked wrong here.) */
+@media (min-width: 600px) {
+  .content-panel {
+    padding: 22px 28px 0;
+  }
+
+  .content-title-input {
+    padding: 0 0 6px;
+  }
+
+  .content-title-input :deep(.ProseMirror) {
+    padding-inline: 0;
+  }
+
+  .label-row {
+    padding: 0 0 14px;
+  }
+
+  .editor-fill :deep(.ProseMirror) {
+    padding-inline: 0;
+  }
+}
+
 /* Keep the title at its natural height so it doesn't stretch the column
    and push the editor toolbar down. Type scale lives in the title editor. */
 .content-title-input {

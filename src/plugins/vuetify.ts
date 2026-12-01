@@ -201,7 +201,8 @@ export const vuetify = createVuetify({
         colors: {
           background: '#212121',
           surface: '#1E1E1E',
-          primary: '#BB86FC',
+          // A soft blue: calm on dark, and clear of the category colors.
+          primary: '#7AA2F7',
           secondary: '#03DAC6',
           error: '#CF6679',
           ...dark,
