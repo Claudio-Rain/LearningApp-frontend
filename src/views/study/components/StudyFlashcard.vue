@@ -165,6 +165,37 @@ const EMPTY_DOC = { type: 'doc', content: [] }
   margin: 0.75rem 0;
 }
 
+/* Multiple-choice options: the question stays a heading, the options read as
+   body text on soft tiles, left-aligned and lettered A, B, C, D. */
+.title-display--rich :deep(ol) {
+  list-style: upper-alpha inside;
+  max-width: 40rem;
+  margin: 1rem auto 0;
+  padding: 0;
+  text-align: left;
+}
+
+.title-display--rich :deep(li) {
+  font-size: 1.05rem;
+  font-weight: 400;
+  line-height: 1.45;
+  margin: 0.45rem 0;
+  padding: 0.55rem 0.9rem;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.05);
+}
+
+.title-display--rich :deep(li p) {
+  display: inline;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.title-display--rich :deep(li::marker) {
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
 .title-display--rich :deep(img) {
   display: block;
   max-width: 100%;

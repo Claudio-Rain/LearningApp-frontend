@@ -131,6 +131,13 @@ describe('titleDocFromMarkdown', () => {
     }
   })
 
+  it('keeps a numbered list as multiple-choice options', () => {
+    const doc = titleDocFromMarkdown('Best fix?\n\n1. Retry\n2. Make it nullable')
+
+    expect(doc.content!.map(block => block.type)).toEqual(['paragraph', 'orderedList'])
+    expect(docToPlainTitle(doc)).toContain('Make it nullable')
+  })
+
   it('is empty for empty markdown', () => {
     expect(titleDocFromMarkdown('')).toEqual({ type: 'doc', content: [] })
   })

@@ -51,7 +51,10 @@ export const isPlainTitleDoc = (doc: JSONContent): boolean => {
  * stored, so a title can never contain a node the title editor has no way to
  * select, style or delete.
  */
-const TITLE_BLOCKS = new Set(['paragraph', 'codeBlock', 'image', 'mathBlock'])
+// A numbered list is the one list a title keeps: it's a multiple-choice
+// question's options, shown on the front as A, B, C, D (a bullet list is still
+// flattened).
+const TITLE_BLOCKS = new Set(['paragraph', 'codeBlock', 'image', 'mathBlock', 'orderedList'])
 
 /**
  * Turn a markdown title written by Claude into a title document. Code — inline

@@ -2,8 +2,9 @@
 <!--
   The question side of a card. It's a Tiptap editor rather than a text field so
   a title can hold a code block or an image, but it stays deliberately poorer
-  than LearningItemEditor: no headings, lists, tables or quotes, because a title
-  that needs those is really an answer. The toolbar only appears on focus, so
+  than LearningItemEditor: no headings, bullet lists, tables or quotes, because a
+  title that needs those is really an answer. The one list it keeps is a
+  numbered one: a multiple-choice question's options (A, B, C, D). The toolbar only appears on focus, so
   the panel still reads as a title above an editor rather than two editors.
 -->
 <template>
@@ -53,8 +54,7 @@ const editor = new Editor({
     StarterKit.configure({
       heading: false,
       bulletList: false,
-      orderedList: false,
-      listItem: false,
+      // Kept for multiple-choice options (shown as A, B, C, D).
       blockquote: false,
       horizontalRule: false,
       // Replaced below by the highlighted version.
@@ -94,6 +94,7 @@ const TOOLS = [
   { name: 'code', icon: 'mdi-code-tags', label: 'Inline code', run: () => editor.chain().focus().toggleCode().run() },
   { name: 'codeBlock', icon: 'mdi-code-braces-box', label: 'Code block', run: () => editor.chain().focus().toggleCodeBlock().run() },
   { name: 'mathInline', icon: 'mdi-sigma', label: 'Formula ($…$)', run: () => editor.chain().focus().insertMathInline().run() },
+  { name: 'orderedList', icon: 'mdi-format-list-checks', label: 'Answer options (A, B, C…)', run: () => editor.chain().focus().toggleOrderedList().run() },
 ]
 
 // false: switching mode must not count as an edit (no save).
@@ -152,6 +153,24 @@ onBeforeUnmount(() => editor.destroy())
     font-weight: 600;
     line-height: 1.3;
     margin: 0;
+  }
+
+  /* Multiple-choice options: body-sized, lettered, under the question. */
+  ol {
+    list-style: upper-alpha;
+    margin: 0.5rem 0 0;
+    padding-left: 1.6rem;
+  }
+
+  li p {
+    font-size: 1rem;
+    font-weight: 400;
+    margin: 0.2rem 0;
+  }
+
+  li::marker {
+    font-weight: 600;
+    color: rgba(var(--v-theme-on-surface), 0.5);
   }
 
   /* The shared .tiptap styles space code blocks out like body copy; a title
