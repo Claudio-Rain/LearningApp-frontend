@@ -27,6 +27,8 @@
       <LearningItemTable
         ref="itemTable"
         :items="learningItems"
+        :groups="groups"
+        :loading="loading"
         :selected-id="selectedItem?.id"
         @select="selectItem"
         @delete="handleDeleteLearningItem"
@@ -120,7 +122,7 @@ const itemId = route.params.itemId as string | undefined
 const collectionItems = useCollectionItems(collectionId, {
   onMissing: () => router.push({ name: 'collections' })
 })
-const { collection, allCollections, learningItems, selectedItem, isPulling, pull, applyLocalEdit } = collectionItems
+const { collection, allCollections, groups, learningItems, selectedItem, isPulling, loading, pull, applyLocalEdit } = collectionItems
 const { applyCreate, applyDelete, applyUpdate, applyLabels, applyMove, applyReorder } = useAssistantActions(collectionItems)
 const { isClearing, progress: clearProgress, clear: clearStudyHistory } =
   useStudyHistoryReset(collection, learningItems)

@@ -1,12 +1,12 @@
 import { formatISO } from 'date-fns'
 import type { JSONContent } from '@tiptap/vue-3'
 import type { ItemLabelPatch, LearningItem } from '../types'
-import { dbPromise, LEARNING_ITEMS_STORE } from './db'
+import { BY_COLLECTION, dbPromise, LEARNING_ITEMS_STORE } from './db'
 
+/** One collection's items, read through the collectionId index. */
 export async function getLearningItems(collectionId: string): Promise<LearningItem[]> {
   const db = await dbPromise
-  const all = await db.getAll(LEARNING_ITEMS_STORE)
-  return all.filter(item => item.collectionId === collectionId)
+  return db.getAllFromIndex(LEARNING_ITEMS_STORE, BY_COLLECTION, collectionId)
 }
 
 /** One item by id: a single keyed read, not a scan of the whole store. */

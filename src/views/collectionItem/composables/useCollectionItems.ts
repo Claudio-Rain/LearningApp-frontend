@@ -18,6 +18,7 @@ import {
 import type { Collection, ItemEditPatch, ItemLabelPatch, LearningItem } from '@/database/types'
 import { toLabelPatch } from '@/utils/itemLabels'
 import { planAppend, planInsertAfter, planMove, planOrder, sortByPosition, type PositionWrite } from '@/utils/itemOrder'
+import { collectionTree } from '@/utils/subCollections'
 
 export type CollectionItems = ReturnType<typeof useCollectionItems>
 
@@ -32,9 +33,29 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
   const learningItems = ref<LearningItem[]>([])
   const selectedItem = ref<LearningItem | null>(null)
   const isPulling = ref(false)
+  /** True until the first load lands, so the list can show placeholders, not "empty". */
+  const loading = ref(true)
+  /**
+   * The collection and its sub-collections in tree order; the list shows the
+   * collection's own items, then each sub-collection's as a section. `title` is
+   * the path below the opened collection ("D1 › Part 2"), '' for itself.
+   */
+  const groups = ref<{ id: string; title: string }[]>([{ id: collectionId, title: '' }])
+
+  /** Items in display order: section by section, each in its own saved order. */
+  const ordered = (items: LearningItem[]) =>
+    groups.value.flatMap(g => sortByPosition(items.filter(i => i.collectionId === g.id)))
 
   /** Reloads from the local DB, keeping the selection stable where possible. */
   const load = async (preferItemId?: string) => {
+    try {
+      await read(preferItemId)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const read = async (preferItemId?: string) => {
     allCollections.value = await getCollections()
     collection.value = allCollections.value.find(c => c.id === collectionId) ?? null
     if (!collection.value) {
@@ -43,7 +64,10 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
       return
     }
 
-    learningItems.value = sortByPosition(await getLearningItems(collectionId))
+    groups.value = collectionTree(collectionId, allCollections.value)
+      .map(g => ({ id: g.id, title: g.path.join(' › ') }))
+    const lists = await Promise.all(groups.value.map(g => getLearningItems(g.id)))
+    learningItems.value = ordered(lists.flat())
     if (learningItems.value.length === 0) {
       selectedItem.value = null
       return
@@ -64,6 +88,24 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     })
     await syncLearningItems()
     await syncCollections()
+  }
+
+  /**
+   * Items leaving the list may come from sub-collections: each one's count goes
+   * down in its own collection, the opened collection's through
+   * commitCollectionChange (which also syncs).
+   */
+  const commitRemovals = async (removed: LearningItem[], lastModified: string) => {
+    const bySub = new Map<string, number>()
+    for (const item of removed) {
+      if (item.collectionId !== collectionId) bySub.set(item.collectionId, (bySub.get(item.collectionId) ?? 0) + 1)
+    }
+    for (const [subId, n] of bySub) {
+      const sub = allCollections.value.find(c => c.id === subId)
+      if (sub) await editCollection({ ...sub, numberOfItems: Math.max(0, sub.numberOfItems - n), lastModified })
+    }
+    const own = removed.length - [...bySub.values()].reduce((a, b) => a + b, 0)
+    await commitCollectionChange(-own, lastModified)
   }
 
   /** Timestamp-only touch, for edits that don't change how many items exist. */
@@ -98,7 +140,8 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
   ) => {
     if (!collection.value || items.length === 0) return
     const now = formatISO(new Date())
-    const sorted = sortByPosition(learningItems.value)
+    // New items go in the opened collection, so only its own items take part.
+    const sorted = sortByPosition(learningItems.value.filter(i => i.collectionId === collectionId))
     const { writes, positions } = afterId
       ? planInsertAfter(sorted, afterId, items.length)
       : planAppend(sorted, items.length)
@@ -143,16 +186,20 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     if (destination) {
       await editCollection({ ...destination, numberOfItems: destination.numberOfItems + moving.length, lastModified: now })
     }
-    await commitCollectionChange(-moving.length, now)
+    // Fresh counts: the destination may be the opened collection or a section.
+    allCollections.value = await getCollections()
+    collection.value = allCollections.value.find(c => c.id === collectionId) ?? collection.value
+    await commitRemovals(moving, now)
     await load()
   }
 
   const deleteItems = async (ids: string[]) => {
     if (ids.length === 0) return
+    const removed = learningItems.value.filter(i => i.id && ids.includes(i.id))
     for (const id of ids) {
       await removeLearningItem(id)
     }
-    await commitCollectionChange(-ids.length, formatISO(new Date()))
+    await commitRemovals(removed, formatISO(new Date()))
     await load()
   }
 
@@ -205,8 +252,16 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
    * pushed by the sync that follows. Like labels, the collection's own
    * timestamp is left alone — the order lives on the items.
    */
-  const reorderItem = async (id: string, toIndex: number) =>
-    savePositions(planMove(sortByPosition(learningItems.value), id, toIndex))
+  const reorderItem = async (id: string, toIndex: number) => {
+    // `toIndex` is a place in the whole list; an item moves within its own
+    // section (the list only offers drops there), so make it a place in that.
+    const item = learningItems.value.find(i => i.id === id)
+    if (!item) return
+    const section = learningItems.value.filter(i => i.collectionId === item.collectionId)
+    const offset = learningItems.value.findIndex(i => i.collectionId === item.collectionId)
+    const local = Math.min(Math.max(toIndex - offset, 0), section.length - 1)
+    return savePositions(planMove(section, id, local))
+  }
 
   /** Put the whole list in exactly this order (the assistant's reorder). */
   const setOrder = async (orderedIds: string[]) =>
@@ -219,7 +274,7 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
       const item = byId.get(itemId)
       if (item) item.position = position
     }
-    learningItems.value = sortByPosition(learningItems.value)
+    learningItems.value = ordered(learningItems.value)
 
     const lastModified = await setLearningItemPositions(writes)
     for (const { id: itemId } of writes) {
@@ -233,7 +288,7 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     if (!navigator.onLine) return
     isPulling.value = true
     try {
-      await pullLearningItems(collectionId)
+      for (const g of groups.value) await pullLearningItems(g.id)
       await load()
     } catch (error) {
       console.error('Failed to pull items:', error)
@@ -246,9 +301,11 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
   return {
     collection,
     allCollections,
+    groups,
     learningItems,
     selectedItem,
     isPulling,
+    loading,
     load,
     addItem,
     addItems,

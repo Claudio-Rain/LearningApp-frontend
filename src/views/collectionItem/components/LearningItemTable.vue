@@ -88,45 +88,66 @@
     :row-props="rowProps"
     @click:row="onRowClick"
   >
-    <template #item.rowNumber="{ item }">
-      <span class="row-number">{{ placeOf(item) }}</span>
-      <span
-        v-if="canDrag"
-        class="drag-handle"
-        title="Drag to reorder"
-        @pointerdown="startDrag($event, item)"
-        @click.stop
-      >
-        <v-icon size="18">mdi-drag</v-icon>
-      </span>
-    </template>
-    <template #item.title="{ item }">
-      <!-- Keyed by drop count: a moved row's tooltip never sees the mouse
-           leave, so after each drop they're all remounted closed. -->
-      <v-tooltip
-        :key="`${item.id}-${drops}`"
-        location="top"
-        open-delay="300"
-        max-width="600"
-        :disabled="!!dragId || noHover"
-      >
-        <template #activator="{ props: tooltipProps }">
-          <MathText v-bind="tooltipProps" class="item-title" :text="item.title" />
-        </template>
-        <MathText :text="item.title" />
-      </v-tooltip>
-    </template>
-    <template #item.actions="{ item }">
-      <v-btn
-        icon="mdi-delete"
-        size="x-small"
-        variant="text"
-        color="grey"
-        class="delete-btn"
-        @click.stop="emit('delete', item)"
-      />
+    <!-- Whole rows, so a sub-collection's items can open with a quiet heading
+         row (its name and count) instead of a separate list. -->
+    <template #item="{ item, index }">
+      <tr v-if="sectionAt(index)" class="section-row">
+        <td colspan="3">
+          <span class="section-row__title">{{ sectionAt(index)!.title }}</span>
+          <span class="section-row__count">{{ sectionAt(index)!.count }}</span>
+        </td>
+      </tr>
+      <tr v-bind="rowProps({ item, index })" class="v-data-table__tr" @click="onRowClick(null, { item })">
+        <td class="v-data-table__td v-data-table-column--align-center">
+          <span class="row-number">{{ placeOf(item) }}</span>
+          <span
+            v-if="canDrag"
+            class="drag-handle"
+            title="Drag to reorder"
+            @pointerdown="startDrag($event, item)"
+            @click.stop
+          >
+            <v-icon size="18">mdi-drag</v-icon>
+          </span>
+        </td>
+        <td class="v-data-table__td">
+          <!-- Keyed by drop count: a moved row's tooltip never sees the mouse
+               leave, so after each drop they're all remounted closed. -->
+          <v-tooltip
+            :key="`${item.id}-${drops}`"
+            location="top"
+            open-delay="300"
+            max-width="600"
+            :disabled="!!dragId || noHover"
+          >
+            <template #activator="{ props: tooltipProps }">
+              <MathText v-bind="tooltipProps" class="item-title" :text="item.title" />
+            </template>
+            <MathText :text="item.title" />
+          </v-tooltip>
+        </td>
+        <td class="v-data-table__td v-data-table-column--align-center">
+          <v-btn
+            icon="mdi-delete"
+            size="x-small"
+            variant="text"
+            color="grey"
+            class="delete-btn"
+            @click.stop="emit('delete', item)"
+          />
+        </td>
+      </tr>
     </template>
   </v-data-table>
+
+  <!-- While reading: quiet bars where the rows will be, so the list doesn't
+       flash "empty" and then jump into place. -->
+  <div v-else-if="loading" class="loading-rows" aria-busy="true" aria-label="Loading items">
+    <div v-for="n in 9" :key="n" class="loading-row">
+      <span class="loading-bar loading-bar--num" />
+      <span class="loading-bar" :style="{ width: `${48 + ((n * 37) % 40)}%` }" />
+    </div>
+  </div>
 
   <div v-else class="empty-state">
     <v-icon size="40" color="grey-lighten-1">mdi-book-open-outline</v-icon>
@@ -158,8 +179,13 @@ import {
 } from '@/utils/itemFilters'
 
 const props = defineProps<{
+  /** In display order: the collection's own items, then each section's. */
   items: LearningItem[]
   selectedId?: string
+  /** The opened collection first, then its sub-collections (their path as title). */
+  groups?: { id: string; title: string }[]
+  /** Still reading: placeholder rows instead of "No learning items yet". */
+  loading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -177,7 +203,9 @@ const headers = [
 ]
 
 const sortBy = ref<{ key: string; order: 'asc' | 'desc' }[]>([])
-const sorted = computed(() => sortByPosition(props.items))
+const sectioned = computed(() => (props.groups?.length ?? 0) > 1)
+// With sections the parent already ordered them (section by section).
+const sorted = computed(() => (sectioned.value ? props.items : sortByPosition(props.items)))
 
 // --- filters ----------------------------------------------------------------
 
@@ -244,9 +272,33 @@ const clearFilters = () => {
   searchOpen.value = false
 }
 
-// Each row's number is its place in the whole list, also while filtered.
-const places = computed(() => new Map(sorted.value.map((item, i) => [item.id, i + 1])))
+// Each row's number is its place in its section (the whole list when there
+// are none), also while filtered.
+const places = computed(() => {
+  const seen = new Map<string, number>()
+  return new Map(sorted.value.map(item => {
+    const n = (seen.get(item.collectionId) ?? 0) + 1
+    seen.set(item.collectionId, n)
+    return [item.id, n]
+  }))
+})
 const placeOf = (item: LearningItem) => places.value.get(item.id) ?? ''
+
+// A heading above the first shown row of each sub-collection. Not while the
+// Title column sorts the rows, when sections would be scattered.
+const sectionSizes = computed(() => {
+  const sizes = new Map<string, number>()
+  for (const item of sorted.value) sizes.set(item.collectionId, (sizes.get(item.collectionId) ?? 0) + 1)
+  return sizes
+})
+const sectionAt = (index: number) => {
+  if (!sectioned.value || sortBy.value.length > 0) return null
+  const item = shown.value[index]
+  if (!item || item.collectionId === props.groups![0]!.id) return null
+  if (shown.value[index - 1]?.collectionId === item.collectionId) return null
+  const title = props.groups!.find(g => g.id === item.collectionId)?.title ?? ''
+  return { title, count: sectionSizes.value.get(item.collectionId) ?? 0 }
+}
 
 const canDrag = computed(() => sortBy.value.length === 0 && !filtering.value)
 
@@ -279,7 +331,11 @@ const updateDropAt = () => {
   const { top, height } = row.getBoundingClientRect()
   const gap = ghost.y < top + height / 2 ? index : index + 1
   const from = fromIndex()
-  dropAt.value = gap === from || gap === from + 1 ? null : gap
+  // An item moves within its own section: a gap counts only when a row of
+  // that section touches it.
+  const section = dragItem.value?.collectionId
+  const inSection = sorted.value[gap - 1]?.collectionId === section || sorted.value[gap]?.collectionId === section
+  dropAt.value = gap === from || gap === from + 1 || !inSection ? null : gap
 }
 
 // Near the top or bottom edge of the list, scroll it so a row can be carried
@@ -403,6 +459,50 @@ const onRowClick = (_event: unknown, { item }: { item: LearningItem }) => {
   cursor: pointer;
   display: flex;
   flex-direction: column;
+  /* The rows settle in rather than snap in. */
+  animation: rows-in 0.18s ease-out;
+}
+
+@keyframes rows-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.loading-rows {
+  flex: 1;
+  padding: 8px 16px;
+}
+
+.loading-row {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 42px;
+  padding-left: 12px;
+}
+
+.loading-bar {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+  animation: loading-pulse 1.2s ease-in-out infinite;
+}
+
+.loading-bar--num {
+  width: 14px;
+  flex-shrink: 0;
+}
+
+@keyframes loading-pulse {
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item-table,
+  .loading-bar {
+    animation: none;
+  }
 }
 
 .item-filters {
@@ -658,6 +758,33 @@ const onRowClick = (_event: unknown, { item }: { item: LearningItem }) => {
    comfortable (48px) showed few of them on a laptop. */
 .item-table :deep(tbody tr > td) {
   height: 42px !important;
+}
+
+/* A sub-collection's heading: quiet text with a little air above, so the
+   list reads as one list in chapters, not as separate tables. */
+.item-table :deep(tbody tr.section-row > td) {
+  height: auto !important;
+  padding: 18px 12px 6px !important;
+  background: none !important;
+  cursor: default;
+}
+
+.item-table :deep(tbody tr.section-row:first-child > td) {
+  padding-top: 6px !important;
+}
+
+.section-row__title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.section-row__count {
+  margin-left: 8px;
+  font-size: 0.72rem;
+  color: rgba(var(--v-theme-on-surface), 0.35);
+  font-variant-numeric: tabular-nums;
 }
 
 .empty-state {

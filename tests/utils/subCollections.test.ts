@@ -4,9 +4,33 @@ import {
   subCollectionsOf,
   canMoveInto,
   collectionPath,
+  collectionTree,
   fileUnderChosen,
   type NestedCollection
 } from '@/utils/subCollections'
+
+describe('collectionTree', () => {
+  it('lists the collection, then its sub-collections depth first in their order, with paths', () => {
+    const tree = collectionTree('exam', [
+      { id: 'exam', title: 'Exam' },
+      { id: 'd2', title: 'D2', parentId: 'exam', order: 1 },
+      { id: 'd1', title: 'D1', parentId: 'exam', order: 0 },
+      { id: 'd1a', title: 'Part A', parentId: 'd1' },
+      { id: 'other', title: 'Other' },
+    ])
+
+    expect(tree).toEqual([
+      { id: 'exam', path: [] },
+      { id: 'd1', path: ['D1'] },
+      { id: 'd1a', path: ['D1', 'Part A'] },
+      { id: 'd2', path: ['D2'] },
+    ])
+  })
+
+  it('is just the collection when it has none inside', () => {
+    expect(collectionTree('a', [{ id: 'a', title: 'A' }])).toEqual([{ id: 'a', path: [] }])
+  })
+})
 
 const col = (id: string, parentId?: string | null, title = id): NestedCollection => ({ id, title, parentId })
 

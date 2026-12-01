@@ -72,6 +72,38 @@ export function withSubCollections(chosenIds: Iterable<string>, collections: Nes
   return result
 }
 
+/**
+ * A collection and everything inside it, depth first in the user's order
+ * (`order`, then title), each with its path below `id` (["D1", "Part 2"]; []
+ * for the collection itself, which comes first).
+ */
+export function collectionTree(
+  id: string,
+  collections: (NestedCollection & { order?: number | null })[],
+): { id: string; path: string[] }[] {
+  const byId = new Map(collections.map(c => [c.id, c]))
+  const children = new Map<string, string[]>()
+  for (const [child, parent] of parentsOf(collections)) {
+    children.set(parent, [...(children.get(parent) ?? []), child])
+  }
+  const rank = (c?: { order?: number | null; title: string }) => [c?.order ?? Number.MAX_SAFE_INTEGER, c?.title ?? ''] as const
+  const result: { id: string; path: string[] }[] = []
+  const seen = new Set<string>()
+  const visit = (current: string, path: string[]) => {
+    if (seen.has(current)) return
+    seen.add(current)
+    result.push({ id: current, path })
+    const kids = [...(children.get(current) ?? [])].sort((a, b) => {
+      const [oa, ta] = rank(byId.get(a))
+      const [ob, tb] = rank(byId.get(b))
+      return oa - ob || ta.localeCompare(tb)
+    })
+    for (const kid of kids) visit(kid, [...path, byId.get(kid)?.title ?? ''])
+  }
+  visit(id, [])
+  return result
+}
+
 /** The sub-collections inside a collection, at any depth — not the collection itself. */
 export function subCollectionsOf(id: string, collections: NestedCollection[]): string[] {
   return [...withSubCollections([id], collections)].filter(sub => sub !== id)
