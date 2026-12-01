@@ -1,4 +1,11 @@
-import { eachDayOfInterval, format, parseISO } from 'date-fns'
+import {
+  addDays,
+  differenceInCalendarDays,
+  eachDayOfInterval,
+  format,
+  parseISO,
+  startOfDay
+} from 'date-fns'
 import type { AttemptLog, CardProgress, LearningItem } from '@/database/types'
 import { knownShare, tierCountsByCollection, totalOf } from '@/utils/collectionProgress'
 import {
@@ -173,6 +180,41 @@ export function estimateRevisionsToMaster({ logs, progress, items }: ProgressCha
   const strength = new Map(progress.map(p => [p.learning_item_id, p.strength_score]))
   const total = items.reduce((sum, item) => sum + revisionsToMaster(strength.get(item.id!) ?? 0, curve), 0)
   return Math.round(total)
+}
+
+// --- Deadline plan ----------------------------------------------------------------
+
+export interface DeadlinePlan {
+  /** Days from today through the deadline, both included; 0 once it has passed. */
+  daysLeft: number
+  /** Revisions a day needed to finish by the deadline (rounded up). */
+  perDay: number
+  /** Revisions a day on average since the first revision, rest days included. */
+  pace: number
+  /** Day of the first revision; null before any study. */
+  studySince: Date | null
+  /** When the work would be done at that pace; null before any study. */
+  finishAtPace: Date | null
+}
+
+/**
+ * What finishing `remaining` revisions by `deadline` asks of each day, next to
+ * your average day since you started studying and where that pace lands you.
+ */
+export function deadlinePlan(
+  remaining: number,
+  deadline: Date,
+  logs: readonly AttemptLog[],
+  today = new Date()
+): DeadlinePlan {
+  const daysLeft = Math.max(0, differenceInCalendarDays(deadline, today) + 1)
+  const perDay = daysLeft ? Math.ceil(remaining / daysLeft) : remaining
+  const first = logs.reduce<string | null>((min, l) => (!min || l.created_at < min ? l.created_at : min), null)
+  const studySince = first ? startOfDay(parseISO(first)) : null
+  const daysStudying = studySince ? differenceInCalendarDays(today, studySince) + 1 : 0
+  const pace = daysStudying ? logs.length / daysStudying : 0
+  const finishAtPace = pace > 0 ? addDays(startOfDay(today), Math.ceil(remaining / pace) - 1) : null
+  return { daysLeft, perDay, pace, studySince, finishAtPace }
 }
 
 /** Per-card cumulative strength, replayed over that card's attempts in order. */

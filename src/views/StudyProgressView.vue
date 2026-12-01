@@ -34,6 +34,9 @@
         :tiers="tiers"
         :attempts="stats.totalAttempts"
         :remaining="stats.projectedAttemptsToFinish"
+        :deadline="deadline"
+        :plan="plan"
+        @update:deadline="setDeadline"
       />
 
       <!-- 2. What should I study? -->
@@ -114,7 +117,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted, type Ref } from 'vue'
-import { format, startOfDay, subDays } from 'date-fns'
+import { endOfYear, format, parseISO, startOfDay, subDays } from 'date-fns'
 import { useRouter } from 'vue-router'
 import { useTheme } from 'vuetify'
 import { syncAll } from '@/database'
@@ -125,6 +128,7 @@ import ProgressOverview from './studyProgress/components/ProgressOverview.vue'
 import StudyNext from './studyProgress/components/StudyNext.vue'
 import { useProgressData } from './studyProgress/composables/useProgressData'
 import {
+  deadlinePlan,
   hardestCards,
   newCardCount,
   recentLogs,
@@ -167,6 +171,17 @@ const weakCollections = computed(() =>
   weakestCollections(selectedCollections.value, chartData.value.items, chartData.value.progress)
 )
 const hardCards = computed(() => hardestCards(chartData.value.progress, chartData.value.items))
+
+// The finish-by date, remembered between visits; the end of the year until one is picked.
+const DEADLINE_KEY = 'studyProgress.deadline'
+const deadline = ref(localStorage.getItem(DEADLINE_KEY) ?? format(endOfYear(new Date()), 'yyyy-MM-dd'))
+const setDeadline = (value: string) => {
+  deadline.value = value
+  localStorage.setItem(DEADLINE_KEY, value)
+}
+const plan = computed(() =>
+  deadlinePlan(stats.value.projectedAttemptsToFinish, parseISO(deadline.value), chartData.value.logs)
+)
 
 // The heatmap looks at the last 30 days; with no study in that window it
 // would be an empty grid, so it says so instead.

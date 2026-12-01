@@ -48,6 +48,57 @@
         </div>
       </div>
 
+      <!-- Deadline: pick a date, see what each day has to hold to make it. -->
+      <div v-if="remaining > 0" class="plan">
+        <div class="plan__head">
+          <span class="plan__eyebrow">Finish by</span>
+          <span class="plan__date-wrap">
+            <button type="button" class="plan__date" title="Change the date" @click="openPicker">
+              {{ format(deadlineDate, 'MMM d, yyyy') }}
+              <v-icon size="15">mdi-pencil-outline</v-icon>
+            </button>
+            <input
+              ref="picker"
+              type="date"
+              class="plan__picker"
+              tabindex="-1"
+              :value="deadline"
+              :min="todayIso"
+              @change="onPick"
+            />
+          </span>
+          <span class="plan__days">
+            {{ plan.daysLeft ? `${plan.daysLeft} ${plan.daysLeft === 1 ? 'day' : 'days'} left` : 'date has passed' }}
+          </span>
+        </div>
+
+        <div class="plan__stats">
+          <div>
+            <div class="plan__num">{{ plan.perDay.toLocaleString() }}</div>
+            <div class="plan__cap">revisions a day needed</div>
+          </div>
+          <div>
+            <div class="plan__num plan__num--muted">{{ paceLabel }}</div>
+            <div class="plan__cap">
+              your average a day{{ plan.studySince ? ` since ${format(plan.studySince, 'MMM d')}` : '' }}
+            </div>
+          </div>
+        </div>
+
+        <div class="plan__meter" :title="`${paceLabel} of ${plan.perDay} a day`">
+          <div class="plan__meter-fill" :class="{ 'is-ok': onTrack }" :style="{ width: `${meterPct}%` }" />
+        </div>
+
+        <div class="plan__verdict" :class="{ 'is-ok': onTrack }">
+          <template v-if="!plan.finishAtPace">Study a little and your pace shows up here</template>
+          <template v-else-if="onTrack">On track: at your pace you'd finish {{ format(plan.finishAtPace, 'MMM d, yyyy') }}</template>
+          <template v-else>
+            At your pace you'd finish {{ format(plan.finishAtPace, 'MMM d, yyyy') }} ·
+            {{ shortfall.toLocaleString() }} more a day to make it
+          </template>
+        </div>
+      </div>
+
       <div class="fact">
         <v-icon class="fact__icon" size="20">mdi-history</v-icon>
         <div>
@@ -60,8 +111,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { format, parseISO } from 'date-fns'
 import { STRENGTH_TIERS, STRENGTH_TIER_META, type StrengthTier } from '@/utils/strength'
+import type { DeadlinePlan } from '../aggregation'
 
 const props = defineProps<{
   tiers: Record<StrengthTier, number>
@@ -69,7 +122,34 @@ const props = defineProps<{
   attempts: number
   /** Estimated revisions left until every card is mastered. */
   remaining: number
+  /** `yyyy-MM-dd` the goal should be reached by. */
+  deadline: string
+  plan: DeadlinePlan
 }>()
+
+const emit = defineEmits<{ 'update:deadline': [value: string] }>()
+
+const todayIso = format(new Date(), 'yyyy-MM-dd')
+const deadlineDate = computed(() => parseISO(props.deadline))
+const onTrack = computed(() => !!props.plan.finishAtPace && props.plan.finishAtPace <= deadlineDate.value)
+
+// Averages under 10 keep a decimal, so a slow start doesn't read as 0.
+const paceLabel = computed(() => {
+  const p = props.plan.pace
+  return p < 10 ? (Math.round(p * 10) / 10).toLocaleString() : Math.round(p).toLocaleString()
+})
+const meterPct = computed(() =>
+  props.plan.perDay ? Math.min(100, (props.plan.pace / props.plan.perDay) * 100) : 100
+)
+const shortfall = computed(() => Math.max(1, Math.ceil(props.plan.perDay - props.plan.pace)))
+
+// The date reads as text; clicking it opens the browser's own date picker.
+const picker = ref<HTMLInputElement>()
+const openPicker = () => picker.value?.showPicker()
+const onPick = (e: Event) => {
+  const value = (e.target as HTMLInputElement).value
+  if (value) emit('update:deadline', value)
+}
 
 // Strongest first, so the bar reads as a fill: mastered and good grow from
 // the left, new cards are what's still empty on the right.
@@ -204,6 +284,127 @@ const barTitle = computed(() =>
   margin-top: 6px;
   font-size: 15px;
   opacity: 0.9;
+}
+
+.plan {
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.plan__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.plan__eyebrow {
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.plan__date-wrap {
+  position: relative;
+}
+
+.plan__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  margin-left: -4px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.92);
+  transition: background 0.15s;
+}
+
+.plan__date:hover {
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.plan__date .v-icon {
+  opacity: 0.5;
+}
+
+/* Only there to anchor the native picker under the date. */
+.plan__picker {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plan__days {
+  margin-left: auto;
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.plan__stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.plan__num {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.plan__num--muted {
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.plan__cap {
+  margin-top: 4px;
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.plan__meter {
+  height: 6px;
+  margin-top: 14px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.plan__meter-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: rgb(var(--v-theme-warning));
+  transition: width 0.4s ease;
+}
+
+.plan__meter-fill.is-ok,
+.plan__verdict.is-ok::before {
+  background: rgb(var(--v-theme-chartPositive));
+}
+
+.plan__verdict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+
+.plan__verdict::before {
+  content: '';
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-warning));
 }
 
 .fact {

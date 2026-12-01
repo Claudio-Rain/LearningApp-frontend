@@ -12,7 +12,8 @@ import {
   learningCurve,
   cardsOverTime,
   revisionsToMaster,
-  hardestCards
+  hardestCards,
+  deadlinePlan
 } from '@/views/studyProgress/aggregation'
 
 const log = (itemId: string, ease: number, day: number): AttemptLog => ({
@@ -200,5 +201,32 @@ describe('cardsOverTime', () => {
 
   it('is empty without cards or revisions', () => {
     expect(cardsOverTime([], [])).toEqual([])
+  })
+})
+
+describe('deadlinePlan', () => {
+  const today = new Date(2026, 2, 31, 12)
+
+  it('splits the remaining revisions over the days left, today and the deadline included', () => {
+    const plan = deadlinePlan(100, new Date(2026, 3, 9), [], today)
+    expect(plan.daysLeft).toBe(10)
+    expect(plan.perDay).toBe(10)
+    expect(plan.pace).toBe(0)
+    expect(plan.finishAtPace).toBeNull()
+  })
+
+  it('averages the pace over every day since the first revision, rest days included', () => {
+    // 34 revisions, Mar 15 → Mar 31 is 17 days: 2 a day
+    const logs = Array.from({ length: 34 }, (_, i) => log(`c${i}`, 0.1, i ? 20 : 15))
+    const plan = deadlinePlan(20, new Date(2026, 3, 30), logs, today)
+    expect(plan.studySince).toEqual(new Date(2026, 2, 15))
+    expect(plan.pace).toBe(2)
+    expect(plan.finishAtPace).toEqual(new Date(2026, 3, 9))
+  })
+
+  it('asks for everything at once when the deadline has passed', () => {
+    const plan = deadlinePlan(50, new Date(2026, 2, 1), [], today)
+    expect(plan.daysLeft).toBe(0)
+    expect(plan.perDay).toBe(50)
   })
 })
