@@ -172,11 +172,29 @@ watch(() => props.item.id, () => {
 let contentTimer: ReturnType<typeof setTimeout> | null = null
 let titleTimer: ReturnType<typeof setTimeout> | null = null
 
+// The same item changed from outside (a pull, the assistant, another device):
+// show the new title and content, unless an edit of that field is waiting to be
+// saved here (the editors also skip it while they have the caret).
+watch(
+  () => [props.item.title, props.item.titleContent] as const,
+  () => {
+    if (!titleTimer) titleContent.value = titleDoc(props.item)
+  }
+)
+watch(
+  () => props.item.content,
+  next => {
+    if (contentTimer || typeof next === 'string') return
+    content.value = next ?? { type: 'doc', content: [] }
+  }
+)
+
 const handleContentChange = (val: JSONContent) => {
   console.log('[LearningItemPanel] handleContentChange', { itemId: props.item.id, contentLength: JSON.stringify(val).length, content: JSON.stringify(val) })
   content.value = val
   if (contentTimer) clearTimeout(contentTimer)
   contentTimer = setTimeout(async () => {
+    contentTimer = null
     console.log('[LearningItemPanel] saving to DB after 500ms', { itemId: props.item.id, contentLength: JSON.stringify(val).length, content: JSON.stringify(val) })
     const lastModified = formatISO(new Date())
     await editLearningItem({
@@ -195,6 +213,7 @@ const handleTitleInput = (doc: JSONContent) => {
   if (!docToPlainTitle(doc)) return
   if (titleTimer) clearTimeout(titleTimer)
   titleTimer = setTimeout(async () => {
+    titleTimer = null
     const lastModified = formatISO(new Date())
     const next = applyTitleDoc({ ...toRaw(props.item), lastModified }, doc)
     await editLearningItem(next)
