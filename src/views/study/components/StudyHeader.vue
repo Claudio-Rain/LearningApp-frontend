@@ -27,6 +27,30 @@
     <div class="header-actions">
       <v-btn v-if="editing" variant="tonal" color="primary" size="small" @click="emit('done')">Done</v-btn>
       <template v-else>
+        <!-- Always visible, phone included: it's a way of studying, not an edit. -->
+        <!-- One click starts it, another stops it; starting again picks up on this card. -->
+        <!-- While it runs, a thin ring around it fills with the time left on
+             this side, and fades while it waits for you. -->
+        <span v-if="hasItem" class="present-btn" :class="{ 'is-held': presentHeld }">
+          <v-btn
+            :class="{ 'toggle-active': presenting }"
+            :icon="presenting ? 'mdi-pause' : 'mdi-presentation-play'"
+            variant="text"
+            :title="presenting ? (presentHeld ? 'Waiting for you · click to stop (P)' : 'Presenting · click to stop (P)') : 'Presentation mode: cards play by themselves (P)'"
+            @click="emit('toggle-present')"
+          />
+          <svg v-if="presenting" class="present-ring" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="present-ring__track" cx="24" cy="24" r="22.5" />
+            <circle
+              class="present-ring__fill"
+              cx="24"
+              cy="24"
+              r="22.5"
+              :stroke-dasharray="RING"
+              :stroke-dashoffset="RING * (1 - presentProgress)"
+            />
+          </svg>
+        </span>
         <v-btn class="header-edit-btn" icon="mdi-plus" variant="text" title="Add question" @click="emit('add')" />
         <template v-if="hasItem">
           <v-btn
@@ -86,7 +110,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { STRENGTH_TIER_META, type StrengthTier } from '@/utils/strength'
-
 const props = defineProps<{
   currentIndex: number
   total: number
@@ -98,7 +121,14 @@ const props = defineProps<{
   hasItem: boolean
   chatOpen: boolean
   codeOpen: boolean
+  presenting: boolean
+  /** 0..1 through the side on screen while presenting. */
+  presentProgress: number
+  /** Presenting, but waiting while you rate, chat, edit… */
+  presentHeld: boolean
 }>()
+
+const RING = 2 * Math.PI * 22.5
 
 const emit = defineEmits<{
   prev: []
@@ -108,6 +138,7 @@ const emit = defineEmits<{
   add: []
   'toggle-chat': []
   'toggle-code': []
+  'toggle-present': []
   edit: []
   done: []
   delete: []
@@ -152,6 +183,39 @@ const submitJump = (e: Event) => {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.present-btn {
+  position: relative;
+  display: inline-flex;
+}
+
+.present-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.present-ring circle {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.present-ring__track {
+  stroke: rgba(var(--v-theme-primary), 0.15);
+}
+
+.present-ring__fill {
+  stroke: rgba(var(--v-theme-primary), 0.7);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.1s linear, opacity 0.3s;
+}
+
+.present-btn.is-held .present-ring__fill {
+  opacity: 0.3;
 }
 
 .toggle-active {

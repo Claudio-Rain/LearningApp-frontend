@@ -31,6 +31,54 @@ body,
   margin: 0;
 }
 
+/* Vuetify's reset always shows the page scrollbar; views that scroll inside
+   (the study card) then showed two. Only when the page really scrolls. */
+html:root {
+  overflow-y: auto;
+}
+
+/* Quiet scrollbars: a thin rounded thumb on no track, no arrow buttons; it
+   firms up under the pointer. The transparent border keeps a wide grab area
+   around a slim visible thumb. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-on-surface), 0.18) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  border-width: 3px;
+  background-color: rgba(var(--v-theme-on-surface), 0.34);
+}
+
+/* Firefox has no ::-webkit-scrollbar; the standard properties get close. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(var(--v-theme-on-surface), 0.25) transparent;
+  }
+}
+
+/* Screens sized to the window that scroll inside themselves (Study): the page
+   itself never scrolls, so a few pixels over can't add a second scrollbar. */
+html:root.no-page-scroll {
+  overflow: hidden;
+}
+
 html.extension-popup,
 html.extension-popup body,
 html.extension-popup #app {

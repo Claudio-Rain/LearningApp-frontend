@@ -10,6 +10,7 @@ interface Handlers {
   isFlipped: () => boolean
   toggleChat: () => void
   toggleCode: () => void
+  togglePresent: () => void
   flip: () => void
   prev: () => void
   next: () => void
@@ -25,13 +26,14 @@ const isTypingTarget = (target: EventTarget | null): boolean => {
 }
 
 /**
- * Study screen keys: Escape closes a panel, C chat, K scratchpad, Enter/Space
+ * Study screen keys: Escape closes a panel, C chat, K scratchpad, P presentation, Enter/Space
  * flip, arrows navigate, and number keys rate a flipped card.
  */
 export function useStudyShortcuts(h: Handlers) {
   const actions: Record<string, () => void> = {
     c: () => { if (h.hasItem()) h.toggleChat() },
     k: h.toggleCode,
+    p: () => { if (h.hasItem()) h.togglePresent() },
     Enter: h.flip,
     ' ': h.flip,
     ArrowLeft: h.prev,

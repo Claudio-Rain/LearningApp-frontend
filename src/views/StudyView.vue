@@ -12,6 +12,10 @@
         :has-item="!!currentItem"
         :chat-open="chatOpen"
         :code-open="codeOpen"
+        :presenting="presenting"
+        :present-progress="presentation.progress.value"
+        :present-held="presenting && presentation.held.value"
+        @toggle-present="togglePresent"
         @prev="prev"
         @next="next"
         @jump="goTo"
@@ -23,8 +27,9 @@
         @delete="deleteDialog = true"
         @exclude="excludeDialog = true"
       />
+      <!-- While presenting, the numbers step aside: just the card. -->
       <StudyMetrics
-        v-if="currentItem"
+        v-if="currentItem && !presenting"
         :time-left="timer.timeLeft.value"
         :total-seconds="studyTimerSeconds"
         :attempts-today="attemptsToday"
@@ -77,6 +82,7 @@
         :style="swipeStyle"
         @flip="isFlipped = !isFlipped"
         @rate="rate"
+        @rating-hover="ratingHover = $event"
       />
       <div v-else-if="loading" class="empty-state">
         <v-progress-circular indeterminate size="32" width="3" color="grey" />
@@ -92,7 +98,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { fromCode } from '@/router/shortIds'
 import type { JSONContent } from '@tiptap/vue-3'
@@ -111,6 +117,7 @@ import AddQuestionsDialog from './study/components/AddQuestionsDialog.vue'
 import ConfirmItemDialog from './study/components/ConfirmItemDialog.vue'
 import CardChatPanel from './study/components/CardChatPanel.vue'
 import StudyCodeAside from './study/components/StudyCodeAside.vue'
+import { usePresentation } from './study/composables/usePresentation'
 import { useStudySession } from './study/composables/useStudySession'
 import { useCountdown } from './study/composables/useCountdown'
 import { useCardFactory } from './study/composables/useCardFactory'
@@ -194,7 +201,7 @@ const closeTopPanel = () => {
 const restartSession = async () => {
   await session.restart()
   // currentIndex may already be 0, so its watcher won't restart the timer.
-  timer.start()
+  startCardTimer()
 }
 
 const next = async () => {
@@ -203,6 +210,37 @@ const next = async () => {
 
 // When a card's time runs out, move on to the next one.
 const timer = useCountdown(studyTimerSeconds, next)
+
+// --- Presentation mode -------------------------------------------------------
+
+// The pointer resting on the ratings holds the presentation, so the card
+// doesn't move on just as you go to rate it.
+const ratingHover = ref(false)
+watch([() => currentItem.value?.id, isFlipped], () => { ratingHover.value = false })
+
+const presentation = usePresentation({
+  item: currentItem,
+  flipped: isFlipped,
+  held: computed(() =>
+    ratingHover.value || addDialog.value || editing.value || chatOpen.value || codeOpen.value ||
+    deleteDialog.value || excludeDialog.value
+  ),
+  flip: () => { isFlipped.value = true },
+  next: () => void next()
+})
+const presenting = presentation.active
+
+// Presentation keeps its own time per side, so the per-card timer sits out
+// while it runs and starts fresh when it stops.
+const startCardTimer = () => {
+  if (presenting.value) timer.pause()
+  else timer.start()
+}
+
+const togglePresent = () => {
+  presentation.toggle()
+  startCardTimer()
+}
 
 // On a touch screen, swipe right for the previous card and left for the next,
 // the same as the header's arrows. The card follows the finger while it moves.
@@ -221,14 +259,15 @@ const rate = (ease: number) => {
   next()
 }
 
-watch(currentIndex, () => timer.start())
+watch(currentIndex, startCardTimer)
 
 // Freeze the timer while adding a question, editing the card, chatting, or
 // coding, and resume where it left off. Otherwise it could advance to the next
 // card mid-interaction and the interaction would land on the wrong item.
+// (Presentation mode holds itself for the same reasons.)
 watch([addDialog, editing, chatOpen, codeOpen], (now, before) => {
   if (now.some(Boolean)) timer.pause()
-  else if (before.some(Boolean)) timer.resume()
+  else if (before.some(Boolean) && !presenting.value) timer.resume()
 })
 
 // --- Removing cards --------------------------------------------------------
@@ -243,7 +282,7 @@ const deleteItem = async (id: string) => {
   try {
     session.removeItem(id)
     deleteDialog.value = false
-    timer.start()
+    startCardTimer()
     // Reload only after the store delete, or the card would come right back.
     await removeLearningItem(id)
     if (studyQueue.value.length === 0) await restartSession()
@@ -265,7 +304,7 @@ const excludeCurrentItem = async () => {
   excludeDialog.value = false
   await toggleExclusion(id, true)
   if (session.removeItem(id)) await restartSession()
-  else timer.start()
+  else startCardTimer()
 }
 
 // --- Creating and editing cards --------------------------------------------
@@ -300,6 +339,7 @@ useStudyShortcuts({
   isFlipped: () => isFlipped.value,
   toggleChat,
   toggleCode,
+  togglePresent,
   flip: () => { isFlipped.value = !isFlipped.value },
   prev,
   next,
@@ -314,7 +354,7 @@ watch(collectionIds, async (ids, oldIds) => {
   currentIndex.value = 0
   isFlipped.value = false
   await session.loadData()
-  timer.start()
+  startCardTimer()
 })
 
 // The first card comes from what's already on this device, so it shows at
@@ -337,11 +377,15 @@ const pullInBackground = async () => {
   else await session.refresh()
 }
 
+// The card scrolls inside itself; the page around it never does (App.vue).
+onMounted(() => document.documentElement.classList.add('no-page-scroll'))
+onUnmounted(() => document.documentElement.classList.remove('no-page-scroll'))
+
 onMounted(async () => {
   startSyncEngine()
   try {
     await session.loadData()
-    timer.start()
+    startCardTimer()
     const pulling = pullInBackground()
     // With nothing on this device yet, keep the spinner until the pull lands.
     if (studyQueue.value.length === 0) await pulling

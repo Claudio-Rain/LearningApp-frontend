@@ -22,7 +22,7 @@
     </div>
 
     <template v-if="flipped">
-      <div class="rating-buttons">
+      <div class="rating-buttons" @pointerenter="onHover($event, true)" @pointerleave="onHover($event, false)">
         <v-btn
           v-for="r in RATING_BUTTONS"
           :key="r.label"
@@ -38,7 +38,7 @@
 
       <!-- Shortcuts that move a card all the way in one rating, instead of
            nudging it 0.10-0.15 at a time. -->
-      <div class="jump-row">
+      <div class="jump-row" @pointerenter="onHover($event, true)" @pointerleave="onHover($event, false)">
         <v-btn color="grey-darken-1" variant="text" size="small" title="Reset strength to 0 (press 0)" @click="emit('rate', EASE.reset)">
           <v-icon start size="18">mdi-restart</v-icon>
           Start over
@@ -66,7 +66,14 @@ defineProps<{
 const emit = defineEmits<{
   flip: []
   rate: [ease: number]
+  /** The mouse is over the ratings (true) or has left them (false). */
+  'rating-hover': [over: boolean]
 }>()
+
+// Mouse only: a tap fires pointerenter with no leave to match.
+const onHover = (e: PointerEvent, over: boolean) => {
+  if (e.pointerType === 'mouse') emit('rating-hover', over)
+}
 
 const EMPTY_DOC = { type: 'doc', content: [] }
 </script>
@@ -76,12 +83,21 @@ const EMPTY_DOC = { type: 'doc', content: [] }
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* Edge to edge, so the card's scrollbar sits at the window's edge; the
+     content itself is kept to a readable width by .card-content's padding. */
   width: 100%;
-  max-width: 800px;
   gap: 8px;
   flex: 1;
   min-height: 0;
-  padding: 4px 16px;
+  padding: 4px 0;
+  --side-gap: 16px;
+  --content-max: 1168px;
+}
+
+.rating-buttons,
+.jump-row {
+  width: calc(100% - 2 * var(--side-gap));
+  max-width: var(--content-max);
 }
 
 .flashcard {
@@ -134,6 +150,8 @@ const EMPTY_DOC = { type: 'doc', content: [] }
   flex-direction: column;
   font-size: 1.2rem;
   line-height: 1.4;
+  /* Centres the content at --content-max wide; the scroll area stays full width. */
+  padding-inline: max(var(--side-gap), calc((100% - var(--content-max)) / 2));
 }
 
 .title-display {
@@ -208,7 +226,6 @@ const EMPTY_DOC = { type: 'doc', content: [] }
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
-  width: 100%;
 }
 
 @media (min-width: 700px) {
@@ -221,7 +238,6 @@ const EMPTY_DOC = { type: 'doc', content: [] }
   display: flex;
   justify-content: center;
   gap: 12px;
-  width: 100%;
 }
 
 .jump-row .v-btn {
@@ -231,7 +247,8 @@ const EMPTY_DOC = { type: 'doc', content: [] }
 
 @media (max-width: 600px) {
   .flashcard-wrapper {
-    padding: 8px 12px;
+    padding: 8px 0;
+    --side-gap: 12px;
   }
 
   .title-display {
@@ -276,7 +293,9 @@ const EMPTY_DOC = { type: 'doc', content: [] }
     line-height: 1.6;
     /* The bottom padding matches the fade below, so the last line, scrolled
        into view, is never under it. */
-    padding: 4px 6px 28px;
+    padding-top: 4px;
+    padding-bottom: 28px;
+    --side-gap: 18px;
   }
 
   .card-content :deep(.katex) {
