@@ -94,6 +94,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
+import { fromCode } from '@/router/shortIds'
 import type { JSONContent } from '@tiptap/vue-3'
 import LearningItemPanel from '@/shared/components/LearningItemPanel.vue'
 import { startSyncEngine, getCollections, pullLearningItems, pullCardProgress, removeLearningItem } from '@/database'
@@ -123,7 +124,7 @@ const { studyViewCollectionIds } = useStudyViewCollection()
 // component when only the :id param changes.
 const collectionIds = computed<string[]>(() => {
   const routeId = route.params.id ? route.params.id.toString() : null
-  return routeId ? routeId.split(',').filter(Boolean) : studyViewCollectionIds.value
+  return routeId ? routeId.split(',').filter(Boolean).map(fromCode) : studyViewCollectionIds.value
 })
 
 const session = useStudySession(collectionIds)

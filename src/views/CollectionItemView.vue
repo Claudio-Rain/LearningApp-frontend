@@ -97,6 +97,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useItemNavigation } from './collectionItem/composables/useItemNavigation'
 import { SWIPE_IGNORE_LIST, useSwipeNav } from './study/composables/useSwipeNav'
 import { useRoute, useRouter } from 'vue-router'
+import { fromCode } from '@/router/shortIds'
 import { useDisplay } from 'vuetify'
 import LearningItemPanel from '@/shared/components/LearningItemPanel.vue'
 import CollectionAssistant from '@/shared/components/CollectionAssistant.vue'
@@ -116,8 +117,9 @@ const { confirmDelete } = useDeleteDialog()
 // splitter/reset concerns live in their own composables.
 const route = useRoute()
 const router = useRouter()
-const collectionId = route.params.id!.toLocaleString()
-const itemId = route.params.itemId as string | undefined
+// The address holds short codes; the router has already looked them up.
+const collectionId = fromCode(route.params.id!.toString())
+const itemId = route.params.itemId ? fromCode(route.params.itemId.toString()) : undefined
 
 const collectionItems = useCollectionItems(collectionId, {
   onMissing: () => router.push({ name: 'collections' })
