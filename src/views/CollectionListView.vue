@@ -85,7 +85,7 @@ import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollect
 import CollectionListAssistant from '@/shared/components/CollectionListAssistant.vue'
 import type { CollectionSummary } from '@/utils/collectionListAssistant'
 import type { Collection } from '@/database/types'
-import { syncAll } from '@/database'
+import { syncIfStale } from '@/database'
 import { subCollectionsOf } from '@/utils/subCollections'
 import { useDeleteDialog } from '@/shared/composables/useDeleteDialog'
 import CollectionFilterBar from './collectionList/components/CollectionFilterBar.vue'
@@ -215,7 +215,10 @@ onMounted(async () => {
   await loadCollections()
   await loadProgress()
   // Study done on another device shows up once the background sync lands.
-  syncAll().then(loadProgress)
+  // Not on every visit: a full sync freezes a phone for seconds (syncIfStale).
+  syncIfStale()
+    .then(ran => (ran ? loadProgress() : undefined))
+    .catch(err => console.error('Background sync failed:', err))
 })
 </script>
 

@@ -85,8 +85,35 @@ export async function syncAttemptLogs() {
   }
 }
 
-export async function syncAll() {
-  if (!navigator.onLine) return
+// A full sync pulls every item, log and progress row (several MB) and writes
+// them through IndexedDB; on a phone that keeps the page busy for seconds, so
+// taps don't land. Runs are shared rather than stacked: a call while one is in
+// flight waits for that one (app start and the collections page used to start
+// two at once), and screens that sync on open skip it when a recent one exists.
+let running: Promise<void> | null = null
+let lastSyncAt = 0
+
+/** Pull and push everything now; joins the run already in progress, if any. */
+export function syncAll(): Promise<void> {
+  if (!navigator.onLine) return Promise.resolve()
+  running ??= runSync().finally(() => {
+    running = null
+    lastSyncAt = Date.now()
+  })
+  return running
+}
+
+/**
+ * syncAll, unless one finished less than `maxAgeMs` ago. For screens that sync
+ * whenever they open; resolves to whether a sync ran.
+ */
+export async function syncIfStale(maxAgeMs = 5 * 60_000): Promise<boolean> {
+  if (!running && Date.now() - lastSyncAt < maxAgeMs) return false
+  await syncAll()
+  return true
+}
+
+async function runSync() {
   // The pulls don't depend on each other, except that items are pulled for the
   // local collections, so those wait for the collections pull. Each pull
   // catches its own errors.
@@ -116,12 +143,17 @@ export async function syncAll() {
 
 export function startSyncEngine() {
   // Sincroniza cuando vuelve la conexión
-  window.addEventListener('online', syncAll)
+  window.addEventListener('online', onOnline)
 
-  // Sincroniza al iniciar si hay conexión
-  if (navigator.onLine) syncAll()
+  // Sincroniza al iniciar si hay conexión, salvo que se acabe de sincronizar
+  // (se llama cada vez que se abre una sesión de estudio).
+  syncIfStale().catch(err => console.error('Background sync failed:', err))
 }
 
 export function stopSyncEngine() {
-  window.removeEventListener('online', syncAll)
+  window.removeEventListener('online', onOnline)
+}
+
+function onOnline() {
+  syncAll().catch(err => console.error('Sync after reconnecting failed:', err))
 }

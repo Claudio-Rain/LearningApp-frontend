@@ -2,6 +2,7 @@ export type { Category, Collection, LearningItem, ItemLabels, ItemLabelPatch, Ca
 export {
   startSyncEngine,
   syncAll,
+  syncIfStale,
   pullAllLearningItems,
   syncCategories,
   syncCollections,
