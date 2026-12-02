@@ -13,9 +13,7 @@
           :categories="categories"
           :label="selectedCollectionIds.length ? 'Collections' : 'All collections'"
           density="compact"
-          hide-details
           class="collection-select"
-          name="collection-filter-no-autocomplete"
           @update:model-value="saveSelection"
         />
         <v-btn
