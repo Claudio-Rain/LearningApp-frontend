@@ -269,9 +269,13 @@ watch(() => theme.global.name.value, () => {
 
 const syncAndReload = async () => {
   syncing.value = true
-  await syncAll()
-  await loadData()
-  syncing.value = false
+  try {
+    await syncAll()
+    await loadData()
+  } finally {
+    // A failed sync must not leave the button spinning forever.
+    syncing.value = false
+  }
 }
 
 const goBack = () => {

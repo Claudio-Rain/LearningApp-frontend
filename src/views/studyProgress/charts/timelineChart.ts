@@ -99,6 +99,7 @@ export function renderTimelineChart(
     yAxis: {
       title: { text: 'Attempts' },
       min: 0,
+      allowDecimals: false, // counts of revisions: no "0.5" ticks
       gridLineWidth: 1,
       gridLineColor: palette.gridLine()
     },

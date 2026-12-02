@@ -21,7 +21,8 @@ export function renderDailyStrengthChart(
   el: HTMLElement,
   { logs, items }: ProgressChartData
 ): void {
-  if (logs.length === 0 || items.length === 0) return
+  // Nothing to draw: drop the chart, or it keeps the previous selection's line.
+  if (logs.length === 0 || items.length === 0) return registry.destroy('dailyStrength')
 
   const sortedLogs = [...logs].sort(byCreatedAt)
 

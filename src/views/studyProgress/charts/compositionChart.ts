@@ -30,7 +30,8 @@ export function renderCompositionChart(
   { items, logs }: ProgressChartData
 ): void {
   const snapshots = cardsOverTime(items, logs)
-  if (!snapshots.length) return
+  // Nothing to draw: drop the chart, or it keeps the previous selection's data.
+  if (!snapshots.length) return registry.destroy('composition')
   snapshotsByX = new Map(snapshots.map(s => [dayToUtc(s.day), s]))
 
   const levelData = STACK_ORDER.map(tier => snapshots.map(s => [dayToUtc(s.day), levelOf(s, tier)] as [number, number]))

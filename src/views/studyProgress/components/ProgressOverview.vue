@@ -40,11 +40,21 @@
           <div class="goal__label">revisions to master every card</div>
         </div>
       </div>
-      <div v-else class="goal goal--done">
+      <div v-else-if="allMastered" class="goal goal--done">
         <v-icon class="goal__icon" size="30">mdi-trophy-outline</v-icon>
         <div>
           <div class="goal__value">All mastered</div>
           <div class="goal__label">nothing left to master here</div>
+        </div>
+      </div>
+      <!-- Cards left, but too little history yet to project how many revisions. -->
+      <div v-else class="goal">
+        <v-icon class="goal__icon" size="30">mdi-flag-checkered</v-icon>
+        <div>
+          <div class="goal__value">{{ (total - tiers.mastered).toLocaleString() }}</div>
+          <div class="goal__label">
+            cards to master · revise a few more to estimate how many revisions
+          </div>
         </div>
       </div>
 
@@ -157,7 +167,8 @@ const FILL_ORDER = [...STRENGTH_TIERS].reverse()
 
 const total = computed(() => STRENGTH_TIERS.reduce((n, t) => n + props.tiers[t], 0))
 const known = computed(() => props.tiers.good + props.tiers.mastered)
-const knownPct = computed(() => (total.value ? Math.round((known.value / total.value) * 100) : 0))
+const allMastered = computed(() => total.value > 0 && props.tiers.mastered === total.value)
+const knownPct =computed(() => (total.value ? Math.round((known.value / total.value) * 100) : 0))
 
 const barTitle = computed(() =>
   FILL_ORDER.map(t => `${STRENGTH_TIER_META[t].label} ${props.tiers[t]}`).join(' · ')
