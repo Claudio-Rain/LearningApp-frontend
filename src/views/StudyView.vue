@@ -4,9 +4,6 @@
       <StudyHeader
         :current-index="currentIndex"
         :total="studyQueue.length"
-        :new-count="summary.newCount"
-        :revised-count="summary.revisedCount"
-        :is-current-new="isCurrentNew"
         :strength="strengthTier(currentStrengthScore)"
         :editing="editing"
         :has-item="!!currentItem"
@@ -36,6 +33,8 @@
         :current-attempts="currentAttempts"
         :total-revisions="summary.totalRevisions"
         :card-count="learningItems.length"
+        :studied-count="summary.revisedCount"
+        :queue-count="summary.newCount + summary.revisedCount"
         :tier-counts="summary.tierCounts"
       />
     </div>
@@ -142,7 +141,6 @@ const {
   currentItem,
   isFlipped,
   attemptsToday,
-  isCurrentNew,
   currentStrengthScore,
   currentAttempts,
   summary,

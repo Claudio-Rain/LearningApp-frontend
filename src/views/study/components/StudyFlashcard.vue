@@ -157,7 +157,8 @@ const EMPTY_DOC = { type: 'doc', content: [] }
 .title-display {
   margin: auto;
   font-size: clamp(1.1rem, 3vw, 2rem);
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: -0.012em;
   line-height: 1.3;
   color: rgba(var(--v-theme-on-surface), 0.87);
   text-align: center;

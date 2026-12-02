@@ -32,17 +32,37 @@
         <v-icon size="14">mdi-history</v-icon>{{ totalRevisions }} revisions / {{ cardCount }} cards · avg {{ avgRevisions }}
       </span>
     </div>
-    <div class="dist-bar" title="Strength distribution — new / weak / fair / good / mastered">
-      <template v-for="seg in distribution" :key="seg.tier">
-        <div
-          v-if="seg.count > 0"
-          class="dist-seg"
-          :class="`dist-${seg.tier}`"
-          :style="{ flexGrow: seg.count }"
-          :title="`${seg.label}: ${seg.count}`"
-        />
+    <!-- The bar splits the cards by strength; hovering it (tapping on a phone)
+         opens the numbers behind it. -->
+    <v-menu open-on-hover open-on-click location="bottom end" :offset="8" :open-delay="120">
+      <template #activator="{ props: menuProps }">
+        <button v-bind="menuProps" type="button" class="dist" aria-label="Strength distribution">
+          <div class="dist-bar">
+            <template v-for="seg in distribution" :key="seg.tier">
+              <div
+                v-if="seg.count > 0"
+                class="dist-seg"
+                :class="`dist-${seg.tier}`"
+                :style="{ flexGrow: seg.count }"
+              />
+            </template>
+          </div>
+        </button>
       </template>
-    </div>
+      <div class="dist-panel">
+        <div class="dist-panel-title">{{ cardCount }} cards by strength</div>
+        <div v-for="seg in distribution" :key="seg.tier" class="dist-row" :class="{ 'dist-row-empty': !seg.count }">
+          <span class="dist-dot" :class="`dist-${seg.tier}`" />
+          <span class="dist-row-label">{{ seg.label }}</span>
+          <span class="dist-row-track"><span class="dist-row-fill" :class="`dist-${seg.tier}`" :style="{ width: `${share(seg.count)}%` }" /></span>
+          <span class="dist-row-count">{{ seg.count }}</span>
+        </div>
+        <div class="dist-panel-foot">
+          <template v-if="newLeft === 0">All studied at least once</template>
+          <template v-else>{{ newLeft }} not studied yet</template>
+        </div>
+      </div>
+    </v-menu>
   </div>
 </template>
 
@@ -57,6 +77,10 @@ const props = defineProps<{
   currentAttempts: number
   totalRevisions: number
   cardCount: number
+  /** Cards in this session's queue studied at least once. */
+  studiedCount: number
+  /** All cards in this session's queue. */
+  queueCount: number
   tierCounts: Record<StrengthTier, number>
 }>()
 
@@ -69,6 +93,11 @@ const timerLow = computed(() => props.timeLeft <= props.totalSeconds / 6)
 const timeLabel = computed(() =>
   `${Math.floor(props.timeLeft / 60)}:${String(props.timeLeft % 60).padStart(2, '0')}`
 )
+
+const newLeft = computed(() => props.queueCount - props.studiedCount)
+
+const tierTotal = computed(() => STRENGTH_TIERS.reduce((sum, t) => sum + props.tierCounts[t], 0))
+const share = (count: number) => (tierTotal.value ? (count / tierTotal.value) * 100 : 0)
 
 const avgRevisions = computed(() =>
   props.cardCount ? (props.totalRevisions / props.cardCount).toFixed(1) : '0'
@@ -89,37 +118,39 @@ const distribution = computed(() =>
 .study-metrics {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   width: 100%;
   flex-shrink: 0;
   padding: 2px 0;
 }
 
+/* The ring comes first and the time sits beside it, both kept small. */
 .timer-ring-wrap {
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .timer-ring {
-  width: 34px;
-  height: 34px;
+  width: 22px;
+  height: 22px;
   transform: rotate(-90deg);
 }
 
 .timer-ring-bg,
 .timer-ring-fill {
   fill: none;
-  stroke-width: 4;
+  stroke-width: 2.5;
 }
 
 .timer-ring-bg {
-  stroke: rgba(var(--v-theme-on-surface), 0.1);
+  stroke: rgba(var(--v-theme-on-surface), 0.08);
 }
 
 .timer-ring-fill {
-  stroke: rgb(var(--v-theme-chartPositive));
+  stroke: rgba(var(--v-theme-chartPositive), 0.85);
   stroke-linecap: round;
   transition: stroke-dashoffset 1s linear, stroke 0.5s;
 }
@@ -129,22 +160,22 @@ const distribution = computed(() =>
 }
 
 .timer-label {
-  font-size: 0.85rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  font-size: 0.9rem;
+  color: rgba(var(--v-theme-on-surface), 0.85);
   font-variant-numeric: tabular-nums;
   transition: color 0.5s;
   font-weight: 500;
+  min-width: 2.2em;
 }
 
 .timer-label-low {
   color: rgb(var(--v-theme-error));
-  font-weight: bold;
 }
 
 .metric-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   overflow: hidden;
 }
@@ -152,31 +183,114 @@ const distribution = computed(() =>
 .metric {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 0.78rem;
+  gap: 5px;
+  font-size: 0.86rem;
   font-weight: 500;
-  color: rgba(var(--v-theme-on-surface), 0.62);
+  color: rgba(var(--v-theme-on-surface), 0.75);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: default;
 }
 
 .metric .v-icon {
-  color: rgba(var(--v-theme-on-surface), 0.4);
+  color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 .metric-sep {
-  color: rgba(var(--v-theme-on-surface), 0.25);
-  font-size: 0.78rem;
+  color: rgba(var(--v-theme-on-surface), 0.3);
+  font-size: 0.86rem;
+}
+
+/* A taller invisible hit area around the thin bar, so it's easy to hover or tap. */
+.dist {
+  display: flex;
+  align-items: center;
+  flex: 0 1 200px;
+  min-width: 60px;
+  margin-left: auto;
+  padding: 10px 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.dist:hover .dist-bar,
+.dist[aria-expanded='true'] .dist-bar {
+  height: 6px;
+}
+
+.dist-panel {
+  min-width: 240px;
+  padding: 12px 14px 10px;
+  border-radius: 10px;
+  /* The app's own surface, lifted a touch so it stands off the page. */
+  background:
+    linear-gradient(rgba(var(--v-theme-on-surface), 0.05), rgba(var(--v-theme-on-surface), 0.05)),
+    rgb(var(--v-theme-surface));
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+
+.dist-panel-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+  margin-bottom: 8px;
+}
+
+.dist-row {
+  display: grid;
+  grid-template-columns: 8px 70px 1fr 28px;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 0.86rem;
+  color: rgba(var(--v-theme-on-surface), 0.9);
+}
+
+.dist-row-empty {
+  color: rgba(var(--v-theme-on-surface), 0.4);
+}
+
+.dist-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dist-row-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  overflow: hidden;
+}
+
+.dist-row-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+}
+
+.dist-row-count {
+  text-align: right;
+  font-weight: 600;
+}
+
+.dist-panel-foot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  font-size: 0.8rem;
+  color: rgba(var(--v-theme-on-surface), 0.65);
 }
 
 .dist-bar {
   display: flex;
-  flex: 0 1 180px;
-  min-width: 60px;
-  margin-left: auto;
-  height: 5px;
-  border-radius: 3px;
+  flex: 1 1 auto;
+  height: 4px;
+  transition: height 0.2s ease;
+  border-radius: 2px;
   overflow: hidden;
   background: rgba(var(--v-theme-on-surface), 0.05);
 }
@@ -188,7 +302,7 @@ const distribution = computed(() =>
 }
 
 .dist-seg + .dist-seg {
-  margin-left: 1.5px;
+  margin-left: 2px;
 }
 
 .dist-new {
@@ -237,13 +351,13 @@ const distribution = computed(() =>
     gap: 6px;
   }
 
-  .dist-bar {
+  .dist {
     flex: 1 1 60px;
   }
 
   .timer-ring {
-    width: 28px;
-    height: 28px;
+    width: 20px;
+    height: 20px;
   }
 
   .timer-label {

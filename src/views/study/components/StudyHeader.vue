@@ -17,9 +17,10 @@
           <span class="counter-total">{{ total }}</span>
           <button class="counter-nav-btn" :disabled="total === 0" title="Next card" @click="emit('next')">&#8250;</button>
         </div>
-        <span class="stat-badge new-badge" :class="{ glowing: isCurrentNew }">New: {{ newCount }}</span>
-        <span class="stat-badge revised-badge" :class="{ glowing: !isCurrentNew }">Revised: {{ revisedCount }}</span>
-        <span v-if="strength !== 'new'" class="strength-badge" :class="`strength-${strength}`">
+        <span class="subtitle-rule" aria-hidden="true" />
+        <!-- How well this card is known; "New" until it's first studied. The
+             session's studied/new totals sit with the strength bar below. -->
+        <span class="strength-pill" :class="`strength-${strength}`" :title="strength === 'new' ? 'This card hasn\'t been studied yet' : 'How well you know this card'">
           {{ STRENGTH_TIER_META[strength].label }}
         </span>
       </div>
@@ -71,9 +72,11 @@
           @click="emit('toggle-code')"
         />
         <template v-if="hasItem">
-          <v-btn class="header-edit-btn" icon="mdi-pencil-outline" variant="text" @click="emit('edit')" />
-          <v-btn class="header-edit-btn" icon="mdi-delete-outline" variant="text" color="error" @click="emit('delete')" />
-          <v-btn class="header-edit-btn" icon="mdi-eye-off-outline" variant="text" color="warning" @click="emit('exclude')" />
+          <!-- Card edits sit apart from the study tools; their colors show only on hover. -->
+          <span class="header-edit-btn actions-rule" aria-hidden="true" />
+          <v-btn class="header-edit-btn" icon="mdi-pencil-outline" variant="text" title="Edit card" @click="emit('edit')" />
+          <v-btn class="header-edit-btn hover-warning" icon="mdi-eye-off-outline" variant="text" title="Exclude from study" @click="emit('exclude')" />
+          <v-btn class="header-edit-btn hover-error" icon="mdi-delete-outline" variant="text" title="Delete card" @click="emit('delete')" />
         </template>
         <!-- On a phone the buttons above don't fit; they live in this menu. -->
         <v-menu location="bottom end">
@@ -113,9 +116,6 @@ import { STRENGTH_TIER_META, type StrengthTier } from '@/utils/strength'
 const props = defineProps<{
   currentIndex: number
   total: number
-  newCount: number
-  revisedCount: number
-  isCurrentNew: boolean
   strength: StrengthTier
   editing: boolean
   hasItem: boolean
@@ -181,8 +181,39 @@ const submitJump = (e: Event) => {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex-shrink: 0;
+}
+
+/* Quiet icons: muted at rest, full strength on hover. */
+.header-actions :deep(.v-btn--icon) {
+  width: 40px;
+  height: 40px;
+  color: rgba(var(--v-theme-on-surface), 0.72);
+  transition: color 0.2s, background 0.2s;
+}
+
+.header-actions :deep(.v-btn--icon .v-icon) {
+  font-size: 21px;
+}
+
+.header-actions :deep(.v-btn--icon:hover) {
+  color: rgba(var(--v-theme-on-surface), 0.9);
+}
+
+.header-actions :deep(.v-btn--icon.hover-warning:hover) {
+  color: rgb(var(--v-theme-warning));
+}
+
+.header-actions :deep(.v-btn--icon.hover-error:hover) {
+  color: rgb(var(--v-theme-error));
+}
+
+.actions-rule {
+  width: 1px;
+  height: 20px;
+  margin: 0 8px;
+  background: rgba(var(--v-theme-on-surface), 0.12);
 }
 
 .present-btn {
@@ -218,40 +249,45 @@ const submitJump = (e: Event) => {
   opacity: 0.3;
 }
 
-.toggle-active {
+.header-actions :deep(.v-btn--icon.toggle-active) {
   color: rgb(var(--v-theme-primary));
-  background: rgba(var(--v-theme-primary), 0.12);
+  background: rgba(var(--v-theme-primary), 0.1);
 }
 
 .study-subtitle {
-  font-size: 0.75rem;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  margin-top: 4px;
+  font-size: 0.92rem;
+  color: rgba(var(--v-theme-on-surface), 0.75);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 14px;
   flex-wrap: wrap;
+}
+
+.subtitle-rule {
+  width: 1px;
+  height: 14px;
+  background: rgba(var(--v-theme-on-surface), 0.12);
 }
 
 .counter-nav {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
 }
 
 .counter-nav-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0 0 3px;
   border: none;
-  border-radius: 6px;
+  border-radius: 50%;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.58);
+  color: rgba(var(--v-theme-on-surface), 0.4);
   cursor: pointer;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 300;
   line-height: 1;
   transition: background 0.2s, color 0.2s;
@@ -260,7 +296,7 @@ const submitJump = (e: Event) => {
 
 .counter-nav-btn:hover:not(:disabled) {
   background: rgba(var(--v-theme-on-surface), 0.06);
-  color: rgba(var(--v-theme-on-surface), 0.78);
+  color: rgba(var(--v-theme-on-surface), 0.85);
 }
 
 .counter-nav-btn:disabled {
@@ -269,13 +305,13 @@ const submitJump = (e: Event) => {
 }
 
 .counter-input {
-  width: 36px;
+  width: 32px;
   border: 1px solid transparent;
-  border-radius: 4px;
-  text-align: center;
-  font-size: 13px;
+  border-radius: 6px;
+  text-align: right;
+  font-size: 15px;
   font-weight: 600;
-  color: rgba(var(--v-theme-on-surface), 0.58);
+  color: rgba(var(--v-theme-on-surface), 0.92);
   font-variant-numeric: tabular-nums;
   background: transparent;
   padding: 1px 2px;
@@ -299,68 +335,54 @@ const submitJump = (e: Event) => {
 
 .counter-sep,
 .counter-total {
-  font-size: 13px;
-  font-weight: 600;
-  color: rgba(var(--v-theme-on-surface), 0.58);
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(var(--v-theme-on-surface), 0.7);
   font-variant-numeric: tabular-nums;
 }
 
-.stat-badge {
-  font-size: 0.7rem;
+.counter-total {
+  margin-right: 2px;
+}
+
+.strength-pill {
+  font-size: 0.82rem;
   font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  transition: all 0.3s ease;
+  padding: 2px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  border: 1px solid currentColor;
   white-space: nowrap;
 }
 
-.new-badge {
-  background-color: rgba(var(--v-theme-masteryNew), 0.15);
-  color: rgb(var(--v-theme-masteryNew));
-}
-
-.revised-badge {
-  background-color: rgba(var(--v-theme-masteryGood), 0.15);
-  color: rgb(var(--v-theme-masteryGood));
-}
-
-.stat-badge.glowing {
-  box-shadow: inset 0 0 0 2px currentColor;
-  font-weight: 700;
-}
-
-.strength-badge {
-  display: inline-block;
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-left: 6px;
-  vertical-align: middle;
+.strength-new {
+  color: rgba(var(--v-theme-masteryNew), 0.95);
+  border-color: rgba(var(--v-theme-masteryNew), 0.35);
+  background: rgba(var(--v-theme-masteryNew), 0.06);
 }
 
 .strength-weak {
-  background: rgba(var(--v-theme-masteryWeak), 0.15);
-  color: rgb(var(--v-theme-masteryWeak));
+  color: rgba(var(--v-theme-masteryWeak), 0.9);
+  border-color: rgba(var(--v-theme-masteryWeak), 0.35);
+  background: rgba(var(--v-theme-masteryWeak), 0.06);
 }
 
 .strength-fair {
-  background: rgba(var(--v-theme-masteryFair), 0.15);
-  color: rgb(var(--v-theme-masteryFair));
+  color: rgba(var(--v-theme-masteryFair), 0.9);
+  border-color: rgba(var(--v-theme-masteryFair), 0.35);
+  background: rgba(var(--v-theme-masteryFair), 0.06);
 }
 
 .strength-good {
-  background: rgba(var(--v-theme-masteryGood), 0.15);
-  color: rgb(var(--v-theme-masteryGood));
+  color: rgba(var(--v-theme-masteryGood), 0.9);
+  border-color: rgba(var(--v-theme-masteryGood), 0.35);
+  background: rgba(var(--v-theme-masteryGood), 0.06);
 }
 
 .strength-mastered {
-  background: rgba(var(--v-theme-masteryMastered), 0.15);
-  color: rgb(var(--v-theme-masteryMastered));
+  color: rgba(var(--v-theme-masteryMastered), 0.9);
+  border-color: rgba(var(--v-theme-masteryMastered), 0.35);
+  background: rgba(var(--v-theme-masteryMastered), 0.06);
 }
 
 /* Only on a phone, where it stands in for the buttons. */
@@ -370,13 +392,17 @@ const submitJump = (e: Event) => {
 
 @media (max-width: 600px) {
   .study-subtitle {
-    font-size: 0.7rem;
-    margin-top: 0;
+    font-size: 0.72rem;
+    gap: 8px;
   }
 
-  .stat-badge {
-    font-size: 0.6rem;
-    padding: 2px 6px;
+  .subtitle-rule {
+    display: none;
+  }
+
+  .strength-pill {
+    font-size: 0.65rem;
+    padding: 1px 7px;
   }
 
   /* The ⋮ menu takes over these actions. */
