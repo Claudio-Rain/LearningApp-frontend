@@ -117,6 +117,12 @@ $latex-colors: (
     text-align: left;
   }
 
+  // A wide RTL table scrolls inside its wrapper (ScrollableTable); the
+  // wrapper takes the table's direction so it opens on the first column.
+  .tableWrapper:has(> table[dir='rtl']) {
+    direction: rtl;
+  }
+
   .math-node:not(.math-node--block),
   .katex,
   code {
