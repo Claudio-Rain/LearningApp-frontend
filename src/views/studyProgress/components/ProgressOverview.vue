@@ -52,9 +52,7 @@
         <v-icon class="goal__icon" size="30">mdi-flag-checkered</v-icon>
         <div>
           <div class="goal__value">{{ (total - tiers.mastered).toLocaleString() }}</div>
-          <div class="goal__label">
-            cards to master · revise a few more to estimate how many revisions
-          </div>
+          <div class="goal__label">cards left to master</div>
         </div>
       </div>
 
