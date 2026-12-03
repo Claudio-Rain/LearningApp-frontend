@@ -1,7 +1,7 @@
 # After the migration: speed and polish
 
 Ideas to pick up once the app runs on the API instead of Firestore (Phase B
-of `LearningApp-backend/MIGRATION_PLAN.md`). None is urgent today: the app
+of `LearningApp-backend/docs/archive/MIGRATION_PLAN.md`). None is urgent today: the app
 works, and there is a single user. They are here so the reasons and the
 numbers aren't lost.
 

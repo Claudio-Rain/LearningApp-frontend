@@ -1,7 +1,7 @@
 # Learning Items Sync: Deletion Cases
 
 ## Overview
-This document outlines all possible scenarios when syncing learning items between local (IndexedDB) and remote (Firebase) databases, with a focus on deletion handling.
+This document outlines all possible scenarios when syncing learning items between local (IndexedDB) and remote (the LearningApp-backend API, formerly Firebase) databases, with a focus on deletion handling.
 
 ## Key Principle
 - **Items with `syncStatus: 'pending'`** are offline-only. Never delete them during sync pulls.
