@@ -32,25 +32,48 @@
         <!-- One click starts it, another stops it; starting again picks up on this card. -->
         <!-- While it runs, a thin ring around it fills with the time left on
              this side, and fades while it waits for you. -->
-        <span v-if="hasItem" class="present-btn" :class="{ 'is-held': presentHeld }">
+        <!-- Right-click (long-press on a phone) sets the pace; nothing else to configure. -->
+        <span
+          v-if="hasItem"
+          class="present-btn"
+          :class="{ 'is-held': presentHeld }"
+          @contextmenu.prevent="paceMenu = true"
+        >
           <v-btn
             :class="{ 'toggle-active': presenting }"
             :icon="presenting ? 'mdi-pause' : 'mdi-presentation-play'"
             variant="text"
-            :title="presenting ? (presentHeld ? 'Waiting for you · click to stop (P)' : 'Presenting · click to stop (P)') : 'Presentation mode: cards play by themselves (P)'"
+            :title="presenting ? (presentHeld ? 'Waiting for you · click to stop (P) · right-click for pace' : 'Presenting · click to stop (P) · right-click for pace') : 'Presentation mode (P) · right-click for pace'"
             @click="emit('toggle-present')"
           />
-          <svg v-if="presenting" class="present-ring" viewBox="0 0 48 48" aria-hidden="true">
-            <circle class="present-ring__track" cx="24" cy="24" r="22.5" />
-            <circle
-              class="present-ring__fill"
-              cx="24"
-              cy="24"
-              r="22.5"
-              :stroke-dasharray="RING"
-              :stroke-dashoffset="RING * (1 - presentProgress)"
-            />
-          </svg>
+          <v-menu v-model="paceMenu" activator="parent" :open-on-click="false" location="bottom end" offset="6">
+            <div class="pace-menu">
+              <span class="pace-label">Pace</span>
+              <div class="pace-options">
+                <button
+                  v-for="p in PRESENT_PACES"
+                  :key="p"
+                  class="pace-option"
+                  :class="{ 'is-on': p === presentPace }"
+                  @click="emit('update:presentPace', p); paceMenu = false"
+                >
+                  {{ p }}×
+                </button>
+              </div>
+            </div>
+          </v-menu>
+          <!-- Two half-rings turned by CSS transforms: the browser animates them
+               off the main thread, so the answer's rendering can't make them stutter. -->
+          <span
+            v-if="presenting"
+            :key="presentRingKey"
+            class="present-ring"
+            :style="{ '--ring-dur': `${presentDuration}ms`, '--ring-delay': `${-presentRingOffset}ms` }"
+            aria-hidden="true"
+          >
+            <span class="ring-half ring-half--right"><span class="ring-sweep"><span class="ring-clip"><span class="ring-arc" /></span></span></span>
+            <span class="ring-half ring-half--left"><span class="ring-sweep"><span class="ring-clip"><span class="ring-arc" /></span></span></span>
+          </span>
         </span>
         <v-btn class="header-edit-btn" icon="mdi-plus" variant="text" title="Add question" @click="emit('add')" />
         <template v-if="hasItem">
@@ -113,6 +136,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { STRENGTH_TIER_META, type StrengthTier } from '@/utils/strength'
+import { PRESENT_PACES } from '../composables/usePresentation'
 const props = defineProps<{
   currentIndex: number
   total: number
@@ -122,13 +146,19 @@ const props = defineProps<{
   chatOpen: boolean
   codeOpen: boolean
   presenting: boolean
-  /** 0..1 through the side on screen while presenting. */
-  presentProgress: number
+  /** Milliseconds the side on screen lasts while presenting. */
+  presentDuration: number
+  /** Changes whenever the ring must start over. */
+  presentRingKey: number
+  /** Milliseconds already spent on this side when the ring (re)starts. */
+  presentRingOffset: number
   /** Presenting, but waiting while you rate, chat, edit… */
   presentHeld: boolean
+  /** Presentation speed multiplier, one of PRESENT_PACES. */
+  presentPace: number
 }>()
 
-const RING = 2 * Math.PI * 22.5
+const paceMenu = ref(false)
 
 const emit = defineEmits<{
   prev: []
@@ -139,6 +169,7 @@ const emit = defineEmits<{
   'toggle-chat': []
   'toggle-code': []
   'toggle-present': []
+  'update:presentPace': [pace: number]
   edit: []
   done: []
   delete: []
@@ -221,32 +252,121 @@ const submitJump = (e: Event) => {
   display: inline-flex;
 }
 
+/* The ring fills clockwise from the top. Each half of the box shows the
+   opposite half-ring swinging into it: the right side over the first half of
+   the time, the left over the second. */
 .present-ring {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(var(--v-theme-primary), 0.15);
   pointer-events: none;
 }
 
-.present-ring circle {
-  fill: none;
-  stroke-width: 1.5;
+.ring-half,
+.ring-clip {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  overflow: hidden;
 }
 
-.present-ring__track {
-  stroke: rgba(var(--v-theme-primary), 0.15);
+.ring-sweep,
+.ring-arc {
+  position: absolute;
+  top: 0;
+  width: 200%;
+  height: 100%;
 }
 
-.present-ring__fill {
-  stroke: rgba(var(--v-theme-primary), 0.7);
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.1s linear, opacity 0.3s;
+.ring-half--right { left: 50%; }
+.ring-half--left { left: 0; }
+
+.ring-half--right .ring-sweep { left: -100%; animation-name: ring-right; }
+.ring-half--left .ring-sweep { left: 0; animation-name: ring-left; }
+
+.ring-half--right .ring-clip { left: 0; }
+.ring-half--left .ring-clip { left: 50%; }
+
+.ring-half--right .ring-arc { left: 0; }
+.ring-half--left .ring-arc { left: -100%; }
+
+.ring-sweep {
+  animation-duration: var(--ring-dur);
+  animation-delay: var(--ring-delay);
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  will-change: transform;
 }
 
-.present-btn.is-held .present-ring__fill {
+.ring-arc {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(var(--v-theme-primary), 0.75);
+  transition: opacity 0.3s;
+}
+
+@keyframes ring-right {
+  0% { transform: rotate(0deg); }
+  50%, 100% { transform: rotate(180deg); }
+}
+
+@keyframes ring-left {
+  0%, 50% { transform: rotate(0deg); }
+  100% { transform: rotate(180deg); }
+}
+
+.present-btn.is-held .ring-sweep {
+  animation-play-state: paused;
+}
+
+.present-btn.is-held .ring-arc {
   opacity: 0.3;
+}
+
+.pace-menu {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 10px;
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.pace-label {
+  font-size: 0.8rem;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+
+.pace-options {
+  display: flex;
+  gap: 2px;
+}
+
+.pace-option {
+  min-width: 40px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(var(--v-theme-on-surface), 0.8);
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.pace-option:hover {
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.pace-option.is-on {
+  color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.12);
+  font-weight: 600;
 }
 
 .header-actions :deep(.v-btn--icon.toggle-active) {

@@ -5,22 +5,29 @@ import type { StudyItem } from '../types'
 
 export type PresentationPhase = 'question' | 'answer'
 
-const TICK_MS = 100
+/** Slower to faster; 1 is the reading-time default. */
+export const PRESENT_PACES = [0.5, 0.75, 1, 1.5, 2] as const
+const PACE_KEY = 'presentPace'
 
 const wordCount = (node?: JSONContent | string) => extractText(node).split(/\s+/).filter(Boolean).length
 
 /**
  * Seconds a side stays on screen: a few to take it in, plus reading time for
  * its words, so a one-word question doesn't linger and a long answer isn't
- * cut off.
+ * cut off. `pace` above 1 shortens it, below 1 stretches it.
  */
-export function phaseSeconds(item: StudyItem, phase: PresentationPhase): number {
+export function phaseSeconds(item: StudyItem, phase: PresentationPhase, pace = 1): number {
   if (phase === 'question') {
     const words = wordCount(item.titleContent ?? item.title)
-    return Math.min(15, Math.max(4, 3 + words * 0.35))
+    return Math.min(15, Math.max(4, 3 + words * 0.35)) / pace
   }
   const words = wordCount(item.content)
-  return Math.min(45, Math.max(6, 4 + words * 0.3))
+  return Math.min(45, Math.max(6, 4 + words * 0.3)) / pace
+}
+
+const storedPace = (): number => {
+  const n = Number(localStorage.getItem(PACE_KEY))
+  return (PRESENT_PACES as readonly number[]).includes(n) ? n : 1
 }
 
 interface Options {
@@ -39,23 +46,37 @@ interface Options {
  */
 export function usePresentation({ item, flipped, held, flip, next }: Options) {
   const active = ref(false)
-  /** 0..1 through the side on screen now. */
-  const progress = ref(0)
+  const pace = ref(storedPace())
+  watch(pace, p => localStorage.setItem(PACE_KEY, String(p)))
   let elapsed = 0
   let last = 0
-  let interval: ReturnType<typeof setInterval> | null = null
+  let frame = 0
 
   const phase = computed<PresentationPhase>(() => (flipped.value ? 'answer' : 'question'))
+  /** Milliseconds the side on screen stays. */
+  const duration = computed(() => (item.value ? phaseSeconds(item.value, phase.value, pace.value) * 1000 : 0))
 
-  const tick = () => {
-    const now = performance.now()
-    const delta = now - last
+  /**
+   * The ring is a CSS animation, not redrawn from here every frame, so a heavy
+   * answer can't make it stutter. Each restart bumps `ringKey` and starts it
+   * `ringOffset` ms in, matching the time already spent on this side.
+   */
+  const ringKey = ref(0)
+  const ringOffset = ref(0)
+  const restartRing = () => {
+    ringOffset.value = elapsed
+    ringKey.value++
+  }
+
+  // Only keeps time; nothing on screen depends on it frame by frame.
+  const tick = (now: number) => {
+    frame = requestAnimationFrame(tick)
+    // A long gap (tab in the background) counts as a short one, not a skip ahead.
+    const delta = Math.min(now - last, 250)
     last = now
     if (held.value || document.hidden || !item.value) return
     elapsed += delta
-    const duration = phaseSeconds(item.value, phase.value) * 1000
-    progress.value = Math.min(1, elapsed / duration)
-    if (elapsed < duration) return
+    if (elapsed < duration.value) return
     // flip / next change the card or its side, and the watcher below starts the new phase.
     if (phase.value === 'question') flip()
     else next()
@@ -64,12 +85,16 @@ export function usePresentation({ item, flipped, held, flip, next }: Options) {
   // A new card, or a side turned by hand or by the timer: its phase starts over.
   watch([() => item.value?.id, flipped], () => {
     elapsed = 0
-    progress.value = 0
+    restartRing()
   })
+  // A pace change mid-side, or coming back to the tab: line the ring up again.
+  watch(pace, restartRing)
+  const onVisibility = () => { if (!document.hidden) restartRing() }
+  document.addEventListener('visibilitychange', onVisibility)
 
   const stopTicking = () => {
-    if (interval) clearInterval(interval)
-    interval = null
+    cancelAnimationFrame(frame)
+    frame = 0
   }
 
   const toggle = () => {
@@ -77,12 +102,15 @@ export function usePresentation({ item, flipped, held, flip, next }: Options) {
     active.value = !active.value
     if (!active.value) return
     elapsed = 0
-    progress.value = 0
+    restartRing()
     last = performance.now()
-    interval = setInterval(tick, TICK_MS)
+    frame = requestAnimationFrame(tick)
   }
 
-  onUnmounted(stopTicking)
+  onUnmounted(() => {
+    stopTicking()
+    document.removeEventListener('visibilitychange', onVisibility)
+  })
 
-  return { active, progress, held, toggle }
+  return { active, held, pace, duration, ringKey, ringOffset, toggle }
 }

@@ -1,6 +1,9 @@
 <template>
-  <div class="flashcard-wrapper">
-    <div class="flashcard" :class="{ flipped }" @click="emit('flip')">
+  <div class="flashcard-wrapper" :class="{ smooth }">
+    <!-- While presenting, a new card fades in where the last one faded out;
+         studying by hand, it swaps at once so no time is lost. -->
+    <Transition name="card-swap" mode="out-in" :css="smooth">
+    <div :key="item.id" class="flashcard" :class="{ flipped }" @click="emit('flip')">
       <!-- Front (question) -->
       <div class="card-side front">
         <div class="card-content">
@@ -20,8 +23,11 @@
         </div>
       </div>
     </div>
+    </Transition>
 
-    <template v-if="flipped">
+    <Transition name="ratings-fade" :css="smooth">
+    <div v-if="flipped" class="ratings">
+
       <div class="rating-buttons" @pointerenter="onHover($event, true)" @pointerleave="onHover($event, false)">
         <v-btn
           v-for="r in RATING_BUTTONS"
@@ -48,7 +54,8 @@
           Learned
         </v-btn>
       </div>
-    </template>
+    </div>
+    </Transition>
   </div>
 </template>
 
@@ -61,6 +68,8 @@ import type { StudyItem } from '../types'
 defineProps<{
   item: StudyItem
   flipped: boolean
+  /** Fade between sides and cards (presentation mode); otherwise switch instantly. */
+  smooth?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -122,6 +131,12 @@ const EMPTY_DOC = { type: 'doc', content: [] }
   background: rgb(var(--v-theme-surface));
 }
 
+/* Presenting, turning the card crossfades the sides, the incoming one settling
+   up a few pixels, rather than cutting from question to answer. */
+.smooth .card-side {
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .front {
   z-index: 2;
 }
@@ -132,14 +147,71 @@ const EMPTY_DOC = { type: 'doc', content: [] }
   z-index: 1;
 }
 
+.smooth .back {
+  transform: translateY(8px);
+}
+
 .flashcard.flipped .front {
   opacity: 0;
   z-index: 1;
 }
 
+.smooth .flashcard.flipped .front {
+  transform: translateY(-4px);
+}
+
 .flashcard.flipped .back {
   opacity: 1;
+  transform: none;
   z-index: 2;
+}
+
+.card-swap-enter-active {
+  transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-swap-leave-active {
+  transition: opacity 0.22s ease;
+}
+
+.card-swap-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.card-swap-leave-to {
+  opacity: 0;
+}
+
+.ratings {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.ratings-fade-enter-active {
+  transition: opacity 0.35s ease 0.1s;
+}
+
+.ratings-fade-leave-active {
+  transition: opacity 0.15s ease;
+}
+
+.ratings-fade-enter-from,
+.ratings-fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smooth .card-side,
+  .card-swap-enter-active,
+  .card-swap-leave-active,
+  .ratings-fade-enter-active,
+  .ratings-fade-leave-active {
+    transition: none;
+  }
 }
 
 .card-content {
