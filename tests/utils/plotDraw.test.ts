@@ -200,8 +200,8 @@ describe('fillValues', () => {
   })
 
   it('colours {=±expr} by sign only when asked', () => {
-    expect(fillValues('{=±v}', { v: 2 }, true)).toBe('\\textcolor{#43A047}{2.00}')
-    expect(fillValues('{=±v}', { v: -2 }, true)).toBe('\\textcolor{#E53935}{-2.00}')
+    expect(fillValues('{=±v}', { v: 2 }, true)).toBe('\\textcolor{#2E7D32}{2.00}')
+    expect(fillValues('{=±v}', { v: -2 }, true)).toBe('\\textcolor{#C62828}{-2.00}')
     expect(fillValues('{=±v}', { v: -2 })).toBe('-2.00')
   })
 

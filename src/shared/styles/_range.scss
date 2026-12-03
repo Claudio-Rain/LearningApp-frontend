@@ -1,0 +1,93 @@
+// One look for every range input in a card (plot sliders, the animation
+// timeline): quiet and neutral. A thin track whose travelled part is a light
+// grey, and a small round thumb. No brand colour: the primary blue as a fill
+// looked loud and amateur next to the cards (user, 2026-12-03).
+// The fill needs `--fill` (0%–100%) set inline on the input.
+
+@mixin nice-range {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      rgba(var(--v-theme-on-surface), 0.55) var(--fill, 0%),
+      rgba(var(--v-theme-on-surface), 0.12) var(--fill, 0%)
+    );
+  }
+
+  &::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(var(--v-theme-on-surface), 0.12);
+  }
+
+  &::-moz-range-progress {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(var(--v-theme-on-surface), 0.55);
+  }
+
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    margin-top: -4px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(var(--v-theme-on-surface));
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    transition: transform 0.12s ease;
+  }
+
+  &::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(var(--v-theme-on-surface));
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    transition: transform 0.12s ease;
+  }
+
+  &:hover::-webkit-slider-thumb,
+  &:active::-webkit-slider-thumb {
+    transform: scale(1.15);
+  }
+
+  &:hover::-moz-range-thumb,
+  &:active::-moz-range-thumb {
+    transform: scale(1.15);
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    &::-webkit-slider-thumb {
+      box-shadow: 0 0 0 3px rgba(var(--v-theme-on-surface), 0.25);
+    }
+
+    &::-moz-range-thumb {
+      box-shadow: 0 0 0 3px rgba(var(--v-theme-on-surface), 0.25);
+    }
+  }
+}
+
+/** The value next to a slider: small, neutral, numbers that don't jump. */
+@mixin value-pill {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  color: rgba(var(--v-theme-on-surface), 0.75);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

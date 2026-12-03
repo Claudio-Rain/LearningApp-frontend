@@ -191,11 +191,21 @@ $latex-colors: (
       padding-left: 0;
     }
 
+    // Under Persian prose (blockDirection.ts): right-aligned, reading LTR.
+    &[data-side='rtl'] .katex-display.fleqn > .katex {
+      text-align: right;
+    }
+
     // A formula too long for the column scrolls sideways (see MathNode); the
     // right edge fades out while there's more to see.
     &.math-node--overflows {
       mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
     }
+  }
+
+  // The same when the decoration lands on a wrapper around the node view.
+  [data-side='rtl'] > .math-node--block .katex-display.fleqn > .katex {
+    text-align: right;
   }
 
   // An inline fraction or limit is taller than the line; give it room so it

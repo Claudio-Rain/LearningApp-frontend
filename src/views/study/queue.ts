@@ -12,7 +12,8 @@ const reviewedAt = (item: StudyItem): number =>
 
 /**
  * Order cards for a session: never-rated cards first, then weakest first, then
- * least recently reviewed, then alphabetically so the order is stable.
+ * least recently reviewed, then in the collection's own order (basics before
+ * exam questions), then alphabetically so the order is stable.
  */
 export const compareStudyItems = (a: StudyItem, b: StudyItem): number => {
   const aIsNew = isNewProgress(a.progress)
@@ -26,6 +27,12 @@ export const compareStudyItems = (a: StudyItem, b: StudyItem): number => {
   const aReviewed = reviewedAt(a)
   const bReviewed = reviewedAt(b)
   if (aReviewed !== bReviewed) return aReviewed - bReviewed
+
+  // Untouched cards tie on everything above; alphabetical order alone put
+  // "امتحانی" (Exam) first in bilingual collections.
+  const aPos = a.position ?? Number.MAX_VALUE
+  const bPos = b.position ?? Number.MAX_VALUE
+  if (aPos !== bPos) return aPos - bPos
 
   return a.title.localeCompare(b.title)
 }

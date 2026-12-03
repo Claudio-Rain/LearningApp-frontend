@@ -47,6 +47,15 @@ describe('buildStudyQueue', () => {
   })
 })
 
+describe('buildStudyQueue: untouched cards', () => {
+  it('keeps the collection order instead of sorting titles alphabetically', () => {
+    const at = (id: string, title: string, position: number) => ({ ...item(id, title), position })
+    // Bilingual titles: "امتحانی" (Exam) sorts before "پایه" (Basic) alphabetically.
+    const items = [at('exam', 'امتحانی: ...', 3), at('basic', 'پایه: ...', 2), at('concept', 'چرا ...', 1)]
+    expect(buildStudyQueue(items, new Map()).map(i => i.id)).toEqual(['concept', 'basic', 'exam'])
+  })
+})
+
 describe('mergeCollectionItems', () => {
   it('drops excluded items and duplicates across collections', () => {
     const merged = mergeCollectionItems([[item('a'), item('b')], [item('b'), item('c')]], new Set(['c']))

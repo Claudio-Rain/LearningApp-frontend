@@ -212,12 +212,11 @@ const groups = computed<Group[]>(() => {
     }
     group.top.push(id)
   }
-  // Categories alphabetically, uncategorized last.
-  return [...map.values()].sort((a, b) => {
-    if (a.key === UNCATEGORIZED_KEY) return 1
-    if (b.key === UNCATEGORIZED_KEY) return -1
-    return a.title.localeCompare(b.title)
-  })
+  // Categories in the order they arrive (getCategories sorts them the way the user
+  // dragged them, so this matches the categories panel), uncategorized last.
+  const rank = new Map(props.categories.map((c, i) => [c.id, i]))
+  const at = (g: Group) => (g.key === UNCATEGORIZED_KEY ? 1e9 + 1 : rank.get(g.key) ?? 1e9)
+  return [...map.values()].sort((a, b) => at(a) - at(b) || a.title.localeCompare(b.title))
 })
 
 // With a single group (or no categories at all) headers are pure noise.

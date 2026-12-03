@@ -3,7 +3,9 @@
        right edge to drag it wider or narrower, and a few quick sizes. -->
   <node-view-wrapper ref="wrapper" class="rimg" :class="{ 'rimg--active': editable && selected }">
     <div ref="frame" class="rimg__frame" :style="{ width: width ?? undefined }">
-      <img :src="node.attrs.src" :alt="node.attrs.alt ?? ''" :title="node.attrs.title ?? undefined" draggable="false" />
+      <!-- A moving SVG gets play/pause and a timeline (AnimatedSvg); anything else is a plain picture. -->
+      <animated-svg v-if="animated" :src="node.attrs.src" :alt="node.attrs.alt ?? ''" />
+      <img v-else :src="node.attrs.src" :alt="node.attrs.alt ?? ''" :title="node.attrs.title ?? undefined" draggable="false" />
       <template v-if="editable">
         <span class="rimg__handle" title="Drag to resize" @pointerdown.prevent.stop="startResize" />
         <div v-if="selected" class="rimg__sizes" contenteditable="false">
@@ -37,6 +39,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
+import AnimatedSvg from './AnimatedSvg.vue'
+import { isAnimatedSvgSrc } from '@/utils/animatedSvg'
 
 const props = defineProps(nodeViewProps)
 
@@ -48,6 +52,7 @@ const SIZES = [
 ]
 
 const editable = computed(() => props.editor.isEditable)
+const animated = computed(() => isAnimatedSvgSrc(props.node.attrs.src))
 const width = computed<string | null>(() => props.node.attrs.width ?? null)
 
 const setWidth = (value: string | null) => props.updateAttributes({ width: value })

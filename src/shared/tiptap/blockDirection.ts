@@ -29,9 +29,23 @@ const directionOf = (node: PMNode): 'rtl' | 'ltr' | null => {
   return dir
 }
 
+// A display formula is always left-to-right, so it can't take a side from its
+// own letters: it follows the prose before it. Under Persian text it sits on
+// the right (`data-side`, styled in richContent.scss), like the lines around it.
+// Only the alignment changes; `dir` would also flip which end a long formula
+// scrolls from.
 const decorate = (doc: PMNode) => {
   const decorations: Decoration[] = []
+  let lastProse: 'rtl' | 'ltr' | null = null
   doc.descendants((node, pos) => {
+    if (node.type.name === 'mathBlock') {
+      if (lastProse === 'rtl') decorations.push(Decoration.node(pos, pos + node.nodeSize, { 'data-side': 'rtl' }))
+      return false
+    }
+    if (node.isTextblock && !/code/i.test(node.type.name)) {
+      lastProse = directionOf(node) ?? lastProse
+      return false
+    }
     if (!CONTAINERS.has(node.type.name)) return true
     const dir = directionOf(node)
     if (dir) decorations.push(Decoration.node(pos, pos + node.nodeSize, { dir }))

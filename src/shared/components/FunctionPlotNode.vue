@@ -156,6 +156,7 @@
           :max="p.max"
           :step="stepOf(p)"
           :value="valueOf(p)"
+          :style="{ '--fill': `${((valueOf(p) - p.min) / (p.max - p.min || 1)) * 100}%` }"
           @input="setValue(p, $event)"
         />
         <!-- Values worth stopping at: ticks under the track, click one to jump there. -->
@@ -284,10 +285,21 @@ import {
   type PlotParam,
   type PlotSpec,
 } from '@/utils/plotSpec'
-import { COLORS, buildPlot, fillValues, richTextHtml, scopeFor } from '../tiptap/plotDraw'
+import { useTheme } from 'vuetify'
+import { COLORS, buildPlot, fillValues, richTextHtml, scopeFor, setPlotColors } from '../tiptap/plotDraw'
 import { DEFAULT_VIEW, buildScene3D, fitFrame, type Frame, type Shape, type View } from '../tiptap/plot3d'
 
 const props = defineProps(nodeViewProps)
+
+// Curves take the theme's ink colours (plotDraw.ts). global.current carries
+// the full colour set (see DiagramNode). `palette` is read by everything that
+// uses COLORS, so a theme switch recomputes and redraws them.
+const theme = useTheme()
+const palette = computed(() => {
+  const current = theme.global.current.value
+  setPlotColors(current.colors as Record<string, string>, current.dark)
+  return [...COLORS]
+})
 
 const frame = ref<HTMLElement | null>(null)
 const target = ref<HTMLElement | null>(null)
@@ -375,7 +387,7 @@ const legend = computed(() =>
     .map((fn, i) => ({
       index: i,
       label: shown.value.labels?.[i] ?? '',
-      color: COLORS[i % COLORS.length],
+      color: palette.value[i % palette.value.length],
       dot: isSequence(fn),
     }))
     .filter(item => item.label)
@@ -557,7 +569,8 @@ const size3d = reactive({ w: 0, h: 0 })
 const frame3d = ref<Frame | null>(null)
 
 const scene3d = computed(() =>
-  space.value && frame3d.value && size3d.w
+  // palette: the arrows' colours follow the theme.
+  space.value && frame3d.value && size3d.w && palette.value
     ? buildScene3D(shown.value, size3d.w, size3d.h, view3d, frame3d.value, { ...values })
     : null
 )
@@ -604,6 +617,7 @@ function presetView(v: (typeof PRESET_VIEWS)[number]) {
 }
 
 function draw() {
+  void palette.value // the theme's colours, set before building
   clear()
   error.value = ''
   viewMoved.value = false
@@ -667,18 +681,29 @@ function redrawData() {
   }
 }
 
-// Redraw at most once per frame, whatever triggered it.
+// Redraw at most once per frame, whatever triggered it. A pending full draw
+// is never downgraded to a data-only one: moving to another card changes the
+// plot and resets its sliders in the same tick, and the data redraw used to
+// win, drawing the new curve on the previous card's axes (a flat pendulum on
+// the spring card's 0–120 range).
 let pending = 0
+let fullPending = false
 const scheduleDraw = () => {
   cancelAnimationFrame(pending)
-  pending = requestAnimationFrame(draw)
+  fullPending = true
+  pending = requestAnimationFrame(() => {
+    fullPending = false
+    draw()
+  })
 }
 const scheduleDataDraw = () => {
+  if (fullPending) return
   cancelAnimationFrame(pending)
   pending = requestAnimationFrame(redrawData)
 }
 
 watch(shown, scheduleDraw, { deep: true })
+watch(palette, scheduleDraw)
 // A 3D scene follows the sliders by itself (scene3d), without resetting the camera.
 watch(values, () => {
   if (!space.value) scheduleDataDraw()
@@ -728,6 +753,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss">
+@use '../styles/range' as *;
+
 .fplot {
   margin: 1rem 0;
 
@@ -877,13 +904,17 @@ onBeforeUnmount(() => {
     gap: 6px;
   }
 
+  // The sliders sit together in a barely-there panel under the plot.
   &__sliders {
     max-width: 760px;
     margin: 10px auto 0;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 10px 24px;
+    gap: 10px 28px;
+    padding: 8px 14px 4px;
+    border-radius: 12px;
+    background: rgba(var(--v-theme-on-surface), 0.025);
   }
 
   &__slider {
@@ -895,21 +926,20 @@ onBeforeUnmount(() => {
     font-size: 0.85rem;
 
     input[type='range'] {
-      width: 100%;
-      accent-color: rgb(var(--v-theme-primary));
-      cursor: pointer;
+      @include nice-range;
     }
   }
 
+  // The label on the left, the live value as a pill on the right.
   &__slider-name {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
 
     code {
-      font-size: 0.9em;
-      font-variant-numeric: tabular-nums;
-      color: rgba(var(--v-theme-on-surface), 0.75);
+      @include value-pill;
+      margin-left: auto;
+      font-family: inherit;
     }
   }
 
@@ -948,7 +978,7 @@ onBeforeUnmount(() => {
 
     &:hover,
     &--on {
-      color: rgb(var(--v-theme-primary));
+      color: rgb(var(--v-theme-on-surface));
       font-weight: 600;
     }
   }

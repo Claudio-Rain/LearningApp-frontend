@@ -22,7 +22,26 @@ import {
 // which is why ln/arcsin are rewritten in normalizeExpression instead.)
 const SCOPE = { e: Math.E, pi: Math.PI }
 
-export const COLORS = ['#1E88E5', '#E53935', '#43A047', '#FB8C00', '#8E24AA']
+// Curve colours are the theme's ink colours, the ones coloured text in a card
+// uses, so a plot matches the page around it (soft pastels in dark mode, deep
+// inks in light). The saturated Material set used before clashed with both.
+// setPlotColors refills these arrays in place, so every importer sees the
+// change; the values here are the light theme's, used until a theme is known.
+export const COLORS = ['#1565C0', '#C62828', '#2E7D32', '#D84315', '#6A1B9A']
+const INK_KEYS = ['inkBlue', 'inkRed', 'inkGreen', 'inkOrange', 'inkPurple'] as const
+
+// Dark mode: the dark inks (Material 200 pastels) looked washed out as thin
+// lines ("pasteles con depresión"). These are brighter, built around the
+// dark theme's primary #7AA2F7 so they still belong to the page.
+const DARK_COLORS = ['#7AA2F7', '#F7768E', '#9ECE6A', '#FF9E64', '#BB9AF7']
+
+/** Take the curve and sign colours from a Vuetify theme's colours. */
+export function setPlotColors(themeColors: Record<string, string | undefined>, dark = false) {
+  const ink = dark ? DARK_COLORS : INK_KEYS.map(k => themeColors[k])
+  if (ink.every(Boolean)) COLORS.splice(0, COLORS.length, ...(ink as string[]))
+  SIGN.positive = dark ? DARK_COLORS[2]! : (themeColors.inkGreen ?? SIGN.positive)
+  SIGN.negative = dark ? DARK_COLORS[1]! : (themeColors.inkRed ?? SIGN.negative)
+}
 const MARK_COLOR = '#90A4AE'
 
 const SEQUENCE_X_DOMAIN: Range = [0, 10.5]
@@ -304,11 +323,11 @@ export const fillValues = (text: string, scope: Scope, colored = false): string 
     return `\\textcolor{${signColor(v)}}{${n}}`
   })
 
-export const POSITIVE_COLOR = '#43A047'
-export const NEGATIVE_COLOR = '#E53935'
+// Follow the theme too (setPlotColors).
+const SIGN = { positive: '#2E7D32', negative: '#C62828' }
 const ZERO_COLOR = '#90A4AE'
 
-const signColor = (v: number) => (Math.abs(v) < 0.005 ? ZERO_COLOR : v > 0 ? POSITIVE_COLOR : NEGATIVE_COLOR)
+const signColor = (v: number) => (Math.abs(v) < 0.005 ? ZERO_COLOR : v > 0 ? SIGN.positive : SIGN.negative)
 
 const arrowsAt = (vectors: PlotVector[], scope: Scope): Arrow[] =>
   vectors.map(v => {
