@@ -30,9 +30,34 @@ export const HOUR_LABELS = Array.from({ length: 24 }, (_, h) => {
   return h < 12 ? `${h}am` : `${h - 12}pm`
 })
 
+// Parsing an ISO timestamp costs far more than anything else done here, and the
+// same few thousand log timestamps are read by every stat and chart on each
+// render (many times over inside sort comparators). Each string is parsed once.
+const timeCache = new Map<string, number>()
+/** Milliseconds since the epoch for an ISO timestamp, parsed once per string. */
+export const isoTime = (iso: string): number => {
+  let t = timeCache.get(iso)
+  if (t === undefined) {
+    t = parseISO(iso).getTime()
+    timeCache.set(iso, t)
+  }
+  return t
+}
+
+const dayCache = new Map<string, string>()
+/** The local `yyyy-MM-dd` an ISO timestamp falls on, worked out once per string. */
+export const localDay = (iso: string): string => {
+  let d = dayCache.get(iso)
+  if (d === undefined) {
+    d = format(isoTime(iso), 'yyyy-MM-dd')
+    dayCache.set(iso, d)
+  }
+  return d
+}
+
 // Chronological comparator for anything carrying a created_at ISO timestamp.
 export const byCreatedAt = (a: { created_at: string }, b: { created_at: string }) =>
-  parseISO(a.created_at).getTime() - parseISO(b.created_at).getTime()
+  isoTime(a.created_at) - isoTime(b.created_at)
 
 // Group attempt logs by their card (learning item) id.
 export function groupLogsByCard(logs: AttemptLog[]): Map<string, AttemptLog[]> {
@@ -246,7 +271,6 @@ export interface DaySnapshot {
   mastered: number
 }
 
-const localDay = (iso: string) => format(parseISO(iso), 'yyyy-MM-dd')
 
 /**
  * One snapshot per day, from the first card or revision to `today`. Each
@@ -301,7 +325,8 @@ export function cardsOverTime(
 
 /** Attempt logs at or after `cutoff`. */
 export function recentLogs(logs: AttemptLog[], cutoff: Date): AttemptLog[] {
-  return logs.filter(log => parseISO(log.created_at) >= cutoff)
+  const from = cutoff.getTime()
+  return logs.filter(log => isoTime(log.created_at) >= from)
 }
 
 // --- What to study next -------------------------------------------------------

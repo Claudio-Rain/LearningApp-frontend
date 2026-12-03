@@ -1,4 +1,5 @@
 import { differenceInCalendarDays, eachDayOfInterval, format, parseISO } from 'date-fns'
+import { localDay } from '../aggregation'
 import type { AttemptLog } from '@/database/types'
 import type { ChartContext, ProgressChartData } from './chartRegistry'
 
@@ -22,7 +23,7 @@ let timelineDates: string[] = []
 function cumulativeAverage(logs: AttemptLog[], dates: string[]): (number | null)[] {
   const perDay = new Map<string, number>()
   logs.forEach(log => {
-    const d = format(parseISO(log.created_at), 'yyyy-MM-dd')
+    const d = localDay(log.created_at)
     perDay.set(d, (perDay.get(d) ?? 0) + 1)
   })
 
@@ -63,7 +64,7 @@ export function renderTimelineChart(
   eachDayOfInterval({ start, end }).forEach(d => dateMap.set(format(d, 'yyyy-MM-dd'), 0))
 
   data.logs.forEach(log => {
-    const d = format(parseISO(log.created_at), 'yyyy-MM-dd')
+    const d = localDay(log.created_at)
     if (!dateMap.has(d)) return // outside the selected range
     dateMap.set(d, dateMap.get(d)! + 1)
   })

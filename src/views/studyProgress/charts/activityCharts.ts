@@ -1,5 +1,5 @@
-import { format, parseISO, startOfDay, subDays } from 'date-fns'
-import { HOUR_LABELS, recentLogs } from '../aggregation'
+import { format, startOfDay, subDays } from 'date-fns'
+import { HOUR_LABELS, isoTime, localDay, recentLogs } from '../aggregation'
 import type { ChartContext, ProgressChartData } from './chartRegistry'
 
 // The heatmap looks at a trailing window that starts at midnight, so it holds
@@ -29,8 +29,7 @@ export function renderStudyHeatmapChart(
 
   const countMap = new Map<string, number>()
   recentLogs(logs, windowStart()).forEach(log => {
-    const date = parseISO(log.created_at)
-    const key = `${format(date, 'yyyy-MM-dd')}-${date.getHours()}`
+    const key = `${localDay(log.created_at)}-${new Date(isoTime(log.created_at)).getHours()}`
     countMap.set(key, (countMap.get(key) ?? 0) + 1)
   })
 

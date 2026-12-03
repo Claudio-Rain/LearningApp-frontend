@@ -1,7 +1,7 @@
 import { eachDayOfInterval, format, parseISO } from 'date-fns'
 import type { AttemptLog } from '@/database/types'
 import { clampStrength } from '@/utils/strength'
-import { byCreatedAt } from '../aggregation'
+import { byCreatedAt, localDay } from '../aggregation'
 import type { ChartContext, ProgressChartData } from './chartRegistry'
 
 // Dates behind the chart's categories; refreshed on each render so the tooltip
@@ -28,12 +28,12 @@ export function renderDailyStrengthChart(
 
   const logsByDay = new Map<string, AttemptLog[]>()
   for (const log of sortedLogs) {
-    const day = format(parseISO(log.created_at), 'yyyy-MM-dd')
+    const day = localDay(log.created_at)
     if (!logsByDay.has(day)) logsByDay.set(day, [])
     logsByDay.get(day)!.push(log)
   }
 
-  const firstDay = parseISO(format(parseISO(sortedLogs[0]!.created_at), 'yyyy-MM-dd'))
+  const firstDay = parseISO(localDay(sortedLogs[0]!.created_at))
   const days = eachDayOfInterval({ start: firstDay, end: new Date() })
 
   const runningStrength = new Map<string, number>()
