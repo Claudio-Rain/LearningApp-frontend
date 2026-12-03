@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import CollectionListView from '../views/CollectionListView.vue'
 import { isUuid, resolveCode, toCode } from './shortIds'
+import { recoverFromStaleBuild } from './staleBuild'
 
 // Only the landing view ships in the entry bundle. Every other view is its own
 // chunk, fetched when its route is first visited, so opening the app does not
@@ -90,5 +91,7 @@ router.beforeEach(async to => {
     return typeof value === 'string' ? value.split(',').map(part => resolveCode(part, PARAMS[key])) : []
   }))
 })
+
+recoverFromStaleBuild(router)
 
 export default router
