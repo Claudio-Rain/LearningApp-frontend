@@ -170,12 +170,23 @@ const weakCollections = computed(() =>
 )
 const hardCards = computed(() => hardestCards(chartData.value.progress, chartData.value.items))
 
-// The finish-by date, remembered between visits; the end of the year until one is picked.
+// The finish-by date, remembered per selection of collections (Persian and
+// Calculus each keep their own; so does "Persian + Calculus"). Until one is
+// picked: the date set before dates were per selection, else the end of the year.
 const DEADLINE_KEY = 'studyProgress.deadline'
-const deadline = ref(localStorage.getItem(DEADLINE_KEY) ?? format(endOfYear(new Date()), 'yyyy-MM-dd'))
+const deadlineKey = computed(() =>
+  `${DEADLINE_KEY}:${selectedCollectionIds.value.length ? [...selectedCollectionIds.value].sort().join(',') : 'all'}`
+)
+const deadlineSaved = ref(0) // bumped on save so `deadline` re-reads storage
+const deadline = computed(() => {
+  void deadlineSaved.value
+  return localStorage.getItem(deadlineKey.value)
+    ?? localStorage.getItem(DEADLINE_KEY)
+    ?? format(endOfYear(new Date()), 'yyyy-MM-dd')
+})
 const setDeadline = (value: string) => {
-  deadline.value = value
-  localStorage.setItem(DEADLINE_KEY, value)
+  localStorage.setItem(deadlineKey.value, value)
+  deadlineSaved.value++
 }
 const plan = computed(() =>
   deadlinePlan(stats.value.projectedAttemptsToFinish, parseISO(deadline.value), chartData.value.logs)

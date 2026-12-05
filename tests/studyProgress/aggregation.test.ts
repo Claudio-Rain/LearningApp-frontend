@@ -76,6 +76,17 @@ describe('computeProgressStats', () => {
     const oneCard = computeProgressStats({ logs: [log('b', 0.1, 1)], progress: [], items: [item('b')] })
     expect(oneCard.projectedAttemptsToFinish).toBe(0)
   })
+
+  it('borrows the curve from all study when the selection has too little of its own', () => {
+    // A barely studied collection (one revision) next to other study that does have a curve.
+    const elsewhere = ['p', 'q', 'r'].flatMap(id => [1, 2, 3, 4].map(day => log(id, 0.2, day)))
+    const fresh = { logs: [log('b', 0.1, 1)], progress: [], items: [item('b'), item('x')] }
+    expect(computeProgressStats(fresh).projectedAttemptsToFinish).toBe(0)
+    // 0.2 per revision elsewhere: about 3.75 for each of the two cards (7.5, rounded either way).
+    const borrowed = computeProgressStats(fresh, elsewhere).projectedAttemptsToFinish
+    expect(borrowed).toBeGreaterThanOrEqual(7)
+    expect(borrowed).toBeLessThanOrEqual(8)
+  })
 })
 
 describe('learning curve projection', () => {
@@ -97,6 +108,15 @@ describe('learning curve projection', () => {
     expect(revisionsToMaster(0, curve)).toBeCloseTo(3.75)
     expect(revisionsToMaster(0.4, curve)).toBeCloseTo(1.75)
     expect(revisionsToMaster(0.9, curve)).toBe(0)
+  })
+
+  it('keeps mastered cards in later revisions, so the hard ones alone don\'t flatten the curve', () => {
+    // Three cards master on their 2nd revision and stop; three hard ones crawl on at 0.1 a revision.
+    const easy = ['e1', 'e2', 'e3'].flatMap(id => [1, 2].map(day => log(id, 0.4, day)))
+    const hard = ['h1', 'h2', 'h3'].flatMap(id => [1, 2, 3, 4].map(day => log(id, 0.1, day)))
+    const curve = learningCurve([...easy, ...hard])
+    // Revision 4 averages the hard cards (0.4) with the mastered ones still at 0.8: 0.6, not 0.4.
+    expect(curve.find(([x]) => x === 4)?.[1]).toBeCloseTo(0.6)
   })
 
   it('extends the curve along its last slope when it stops short of mastered', () => {

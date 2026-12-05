@@ -59,7 +59,7 @@ export function useProgressData() {
       : collections.value.filter(c => selectedCollectionIds.value.includes(c.id!))
   )
 
-  const stats = computed(() => computeProgressStats(chartData.value))
+  const stats = computed(() => computeProgressStats(chartData.value, allAttemptLogs.value))
 
   const saveSelection = () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedCollectionIds.value))

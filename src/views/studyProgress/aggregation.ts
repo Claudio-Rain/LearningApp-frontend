@@ -102,7 +102,11 @@ export interface ProgressStats {
   projectedAttemptsToFinish: number
 }
 
-export function computeProgressStats({ logs, progress, items }: ProgressChartData): ProgressStats {
+/** `allLogs`: every attempt, to estimate revisions left when the selection has too little history. */
+export function computeProgressStats(
+  { logs, progress, items }: ProgressChartData,
+  allLogs: readonly AttemptLog[] = []
+): ProgressStats {
   // Avg revisions to master: for each card, simulate cumulative strength from
   // logs sorted by date and count how many attempts until it first masters.
   const masteredCounts: number[] = []
@@ -127,7 +131,7 @@ export function computeProgressStats({ logs, progress, items }: ProgressChartDat
     cardsLearned: progress.filter(p => isAtLeastTier(p.strength_score, 'good')).length,
     avgRevisionsToMaster,
     totalCards: items.length,
-    projectedAttemptsToFinish: estimateRevisionsToMaster({ logs, progress, items })
+    projectedAttemptsToFinish: estimateRevisionsToMaster({ logs, progress, items }, allLogs)
   }
 }
 
@@ -149,15 +153,34 @@ const MIN_SLOPE = 0.005
 
 export type CurvePoint = [attempt: number, strength: number]
 
-/** Average strength (0..1) after each revision number, from replaying every card. */
+/**
+ * Average strength (0..1) after each revision number, from replaying every card.
+ *
+ * A card that reaches mastered mostly stops being reviewed, so left alone it
+ * would drop out of every later revision number: from the 7th on, only the
+ * cards that keep failing would be averaged, the curve would flatten around
+ * 50% and a new card would look ~40 revisions from mastered. So a mastered
+ * card keeps counting, at its final strength, through the later revision
+ * numbers other cards reached.
+ */
 export function learningCurve(logs: AttemptLog[]): CurvePoint[] {
   const byAttempt = new Map<number, { sum: number; count: number }>()
-  replayCardStrength(logs, (_, attempt, strength) => {
+  const add = (attempt: number, strength: number) => {
     const agg = byAttempt.get(attempt) ?? { sum: 0, count: 0 }
     agg.sum += strength
     agg.count++
     byAttempt.set(attempt, agg)
+  }
+  const last = new Map<string, CurvePoint>()
+  replayCardStrength(logs, (itemId, attempt, strength) => {
+    add(attempt, strength)
+    last.set(itemId, [attempt, strength])
   })
+  const maxAttempt = Math.max(0, ...[...last.values()].map(([attempt]) => attempt))
+  for (const [attempt, strength] of last.values()) {
+    if (!isAtLeastTier(strength, 'mastered')) continue
+    for (let a = attempt + 1; a <= maxAttempt; a++) add(a, strength)
+  }
   return [...byAttempt.entries()]
     .filter(([, agg]) => agg.count >= MIN_CURVE_SAMPLES)
     .sort((a, b) => a[0] - b[0])
@@ -198,9 +221,18 @@ export function revisionsToMaster(strength: number, curve: CurvePoint[]): number
  * Revisions left until every card is mastered, following your learning curve
  * from each card's current strength (never-studied cards start at 0). 0 when
  * there isn't enough history for a curve yet.
+ *
+ * The curve comes from the cards shown when they have enough history of their
+ * own (subjects differ: vocabulary sticks faster than calculus). A barely
+ * studied selection borrows the curve from `fallbackLogs` (all your study),
+ * since how you learn carries over better than "no estimate at all".
  */
-export function estimateRevisionsToMaster({ logs, progress, items }: ProgressChartData): number {
-  const curve = learningCurve(logs)
+export function estimateRevisionsToMaster(
+  { logs, progress, items }: ProgressChartData,
+  fallbackLogs: readonly AttemptLog[] = []
+): number {
+  let curve = learningCurve(logs)
+  if (!curve.length && fallbackLogs.length > logs.length) curve = learningCurve([...fallbackLogs])
   if (!curve.length) return 0
   const strength = new Map(progress.map(p => [p.learning_item_id, p.strength_score]))
   const total = items.reduce((sum, item) => sum + revisionsToMaster(strength.get(item.id!) ?? 0, curve), 0)
