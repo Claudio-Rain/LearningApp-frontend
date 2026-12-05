@@ -1,9 +1,12 @@
 <template>
   <div class="flashcard-wrapper" :class="{ smooth }">
     <!-- While presenting, a new card fades in where the last one faded out;
-         studying by hand, it swaps at once so no time is lost. -->
-    <Transition name="card-swap" mode="out-in" :css="smooth">
-    <div :key="item.id" class="flashcard" :class="{ flipped }" @click="emit('flip')">
+         studying by hand, it swaps at once so no time is lost. By hand the
+         card keeps one key, so the Transition never runs: turning its CSS off
+         instead (css=false on an out-in Transition) broke Vue's patching and
+         left Study stuck on the second card. -->
+    <Transition name="card-swap" mode="out-in">
+    <div :key="smooth ? item.id : 'card'" class="flashcard" :class="{ flipped }" @click="emit('flip')">
       <!-- Front (question) -->
       <div class="card-side front">
         <div class="card-content">
@@ -25,7 +28,7 @@
     </div>
     </Transition>
 
-    <Transition name="ratings-fade" :css="smooth">
+    <Transition :name="smooth ? 'ratings-fade' : 'instant'">
     <div v-if="flipped" class="ratings">
 
       <div class="rating-buttons" @pointerenter="onHover($event, true)" @pointerleave="onHover($event, false)">
