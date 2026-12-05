@@ -40,6 +40,17 @@
         :queue-count="summary.newCount + summary.revisedCount"
         :tier-counts="summary.tierCounts"
       />
+      <!-- Only once everything in the deck is learned: then the excluded cards
+           are worth offering, not before. -->
+      <div v-if="showExcludedNotice" class="excluded-notice">
+        <v-icon size="18">mdi-cards-outline</v-icon>
+        <span>
+          {{ studyQueue.length ? "You've learned every card here." : 'Nothing left to study here.' }}
+          <strong>{{ excludedHere.length }} more {{ excludedHere.length === 1 ? 'card is' : 'cards are' }} excluded</strong>
+          — study {{ excludedHere.length === 1 ? 'it' : 'them' }} too?
+        </span>
+        <v-btn size="small" variant="flat" color="primary" :loading="including" @click="includeExcluded">Add them</v-btn>
+      </div>
     </div>
 
     <AddQuestionsDialog
@@ -102,7 +113,8 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { IDLE_PRESENT_EVENT, IDLE_PRESENT_QUERY, rememberLastStudy } from '@/shared/composables/useIdlePresentation'
 import { fromCode } from '@/router/shortIds'
 import type { JSONContent } from '@tiptap/vue-3'
 import LearningItemPanel from '@/shared/components/LearningItemPanel.vue'
@@ -128,6 +140,7 @@ import { useStudyShortcuts } from './study/composables/useStudyShortcuts'
 import { useSwipeNav } from './study/composables/useSwipeNav'
 
 const route = useRoute()
+const router = useRouter()
 const { studyViewCollectionIds } = useStudyViewCollection()
 // A route id (single or comma-separated) wins; otherwise fall back to the
 // selection stored by Study Options. Computed because Vue Router reuses this
@@ -136,6 +149,8 @@ const collectionIds = computed<string[]>(() => {
   const routeId = route.params.id ? route.params.id.toString() : null
   return routeId ? routeId.split(',').filter(Boolean).map(fromCode) : studyViewCollectionIds.value
 })
+// The idle switch comes back to this same deck.
+watch(collectionIds, ids => { if (route.name === 'study') rememberLastStudy(ids.filter(Boolean)) }, { immediate: true })
 
 const session = useStudySession(collectionIds)
 const {
@@ -172,6 +187,23 @@ const codeAside = ref<InstanceType<typeof StudyCodeAside> | null>(null)
 const toast = ref({ show: false, message: '', error: false })
 const notify = (message: string, error = false) => {
   toast.value = { show: true, message, error }
+}
+
+const { excludedHere, allLearned } = session
+const including = ref(false)
+const showExcludedNotice = computed(() =>
+  !loading.value && !presenting.value && !editing.value && excludedHere.value.length > 0 && allLearned.value)
+const includeExcluded = async () => {
+  including.value = true
+  try {
+    const count = await session.includeExcluded()
+    notify(`${count} ${count === 1 ? 'card' : 'cards'} added to this deck's study`)
+  } catch (error) {
+    console.error('Failed to include excluded cards:', error)
+    notify("Couldn't add the excluded cards", true)
+  } finally {
+    including.value = false
+  }
 }
 
 const toggleChat = async () => {
@@ -243,6 +275,34 @@ const togglePresent = () => {
   presentation.toggle()
   startCardTimer()
 }
+
+// Idle for a while (useIdlePresentation): present by itself. Like a
+// screensaver, the first touch afterwards only stops it, on the card it was on,
+// and does nothing else (it doesn't flip or rate by accident).
+const idlePresenting = ref(false)
+const startIdlePresenting = () => {
+  if (presenting.value || !currentItem.value) return
+  togglePresent()
+  idlePresenting.value = true
+}
+const WAKE_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+const wakeUp = (event: Event) => {
+  if (!idlePresenting.value) return
+  idlePresenting.value = false
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  if (presenting.value) togglePresent()
+}
+onMounted(() => {
+  window.addEventListener(IDLE_PRESENT_EVENT, startIdlePresenting)
+  for (const e of WAKE_EVENTS) window.addEventListener(e, wakeUp, { capture: true })
+})
+onUnmounted(() => {
+  window.removeEventListener(IDLE_PRESENT_EVENT, startIdlePresenting)
+  for (const e of WAKE_EVENTS) window.removeEventListener(e, wakeUp, { capture: true })
+})
+// Turned off by hand (the button or P) before any touch: nothing left to wake.
+watch(presenting, on => { if (!on) idlePresenting.value = false })
 
 // On a touch screen, swipe right for the previous card and left for the next,
 // the same as the header's arrows. The card follows the finger while it moves.
@@ -394,6 +454,12 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  // Opened by the idle timer: start presenting, and drop the flag from the URL.
+  if (route.query[IDLE_PRESENT_QUERY]) {
+    startIdlePresenting()
+    const { [IDLE_PRESENT_QUERY]: _, ...query } = route.query
+    void router.replace({ query })
+  }
 })
 </script>
 
@@ -436,6 +502,21 @@ onMounted(async () => {
 
 .study-container.with-code .flashcard-wrapper {
   margin: 0 auto;
+}
+
+.excluded-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(var(--v-theme-primary), 0.12);
+  color: rgb(var(--v-theme-on-surface));
+  font-size: 0.875rem;
+}
+
+.excluded-notice span {
+  flex: 1;
 }
 
 .empty-state {

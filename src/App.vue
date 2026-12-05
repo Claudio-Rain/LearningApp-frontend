@@ -17,6 +17,11 @@
 import AppBar from './layout/AppBar.vue';
 import ShortcutsHelp from './shared/components/ShortcutsHelp.vue';
 import DeleteDialog from './shared/components/DeleteDialog.vue';
+import { useRouter } from 'vue-router';
+import { useIdlePresentation } from './shared/composables/useIdlePresentation';
+
+// Five minutes untouched: Study opens and presents the cards by itself.
+useIdlePresentation(useRouter());
 </script>
 
 <style>
