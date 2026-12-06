@@ -86,11 +86,45 @@
     </v-card>
   </v-menu>
 
+  <!-- "Send as image": see it first, then copy, download or (phone) share it. -->
+  <v-dialog v-model="imageOpen" max-width="440">
+    <v-card>
+      <div class="image-preview">
+        <img v-if="image" :src="image.src" alt="The card as an image" />
+        <v-progress-circular v-else indeterminate />
+      </div>
+      <v-card-actions class="flex-wrap">
+        <v-btn :disabled="!image" prepend-icon="mdi-download" @click="download">Download</v-btn>
+        <v-spacer />
+        <v-btn
+          v-if="canShareFiles && touch"
+          color="primary"
+          variant="flat"
+          :disabled="!image"
+          prepend-icon="mdi-export-variant"
+          @click="shareImage"
+        >
+          Share…
+        </v-btn>
+        <v-btn
+          v-else
+          color="primary"
+          variant="flat"
+          :disabled="!image"
+          prepend-icon="mdi-content-copy"
+          @click="copyImage"
+        >
+          Copy image
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
+
   <v-snackbar v-model="toast" timeout="2000" location="bottom">{{ toastText }}</v-snackbar>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { LearningItem } from '@/database/types'
 import { getShareToken, shareLearningItem, shareUrl, unshareLearningItem } from '@/database/remote/shares'
 import { makeCardImage, makeShareCover, type CardPicture } from '@/utils/shareCover'
@@ -142,7 +176,11 @@ watch(remoteId, () => {
 })
 
 watch(open, isOpen => {
-  if (isOpen) void load()
+  if (isOpen) void load().then(() => prepareImage().catch(() => undefined))
+})
+
+onBeforeUnmount(() => {
+  if (image.value) URL.revokeObjectURL(image.value.src)
 })
 
 async function load() {
@@ -167,6 +205,8 @@ async function create() {
   try {
     const cover = await makeShareCover(await picture())
     token.value = await shareLearningItem(remoteId.value, cover)
+    // The picture's footer now has the link.
+    void prepareImage().catch(() => undefined)
     if (isNew) await copy()
     else say('Preview updated')
   } catch (err) {
@@ -198,39 +238,84 @@ async function picture(): Promise<CardPicture> {
   return { title: props.item.title, collectionTitle: collection?.title, content: props.item.content, url: url.value || undefined }
 }
 
-/**
- * The card's front as a picture. On a phone it goes to the share sheet (any
- * app, as a photo); elsewhere it's copied to paste into a chat, or downloaded
- * when even that isn't allowed.
- */
+// --- "Send as image" ------------------------------------------------------
+// Drawn in the background as soon as the menu opens, so the preview is there
+// when it's asked for. Redrawn only when the card, or its link, changes.
+
+interface CardImage {
+  key: string
+  src: string
+  jpeg: Blob
+  png: Blob
+}
+
+const image = ref<CardImage>()
+const imageOpen = ref(false)
+let drawing: { key: string; promise: Promise<void> } | undefined
+
+// The OS share sheet is for phones; on a computer, copy and paste is the way.
+const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+const canShareFiles =
+  typeof navigator !== 'undefined' &&
+  typeof navigator.canShare === 'function' &&
+  navigator.canShare({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] })
+
+const imageKey = () => `${props.item.id}|${props.item.lastModified}|${url.value}`
+
+function prepareImage(): Promise<void> {
+  const key = imageKey()
+  if (image.value?.key === key) return Promise.resolve()
+  if (drawing?.key === key) return drawing.promise
+  const promise = (async () => {
+    const { jpeg, png } = await makeCardImage(await picture())
+    if (imageKey() !== key) return
+    if (image.value) URL.revokeObjectURL(image.value.src)
+    image.value = { key, src: URL.createObjectURL(jpeg), jpeg, png }
+  })().finally(() => {
+    if (drawing?.key === key) drawing = undefined
+  })
+  drawing = { key, promise }
+  return promise
+}
+
 async function sendImage() {
+  imageOpen.value = true
   imaging.value = true
   try {
-    const blob = await makeCardImage(await picture())
-    const file = new File([blob], 'card.png', { type: 'image/png' })
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], ...(url.value ? { text: url.value } : {}) })
-      } catch {
-        // Cancelled.
-      }
-      return
-    }
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-      say('Image copied: paste it in the chat')
-    } catch {
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
-      a.download = 'card.png'
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-      say('Image downloaded')
-    }
+    await prepareImage()
   } catch {
+    imageOpen.value = false
     say("Couldn't make the image")
   } finally {
     imaging.value = false
+  }
+}
+
+async function copyImage() {
+  if (!image.value) return
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': image.value.png })])
+    say('Image copied: paste it in the chat')
+  } catch {
+    say("Couldn't copy; use Download")
+  }
+}
+
+function download() {
+  if (!image.value) return
+  const a = document.createElement('a')
+  a.href = image.value.src
+  a.download = 'card.jpg'
+  a.click()
+}
+
+async function shareImage() {
+  if (!image.value) return
+  const file = new File([image.value.jpeg], 'card.jpg', { type: 'image/jpeg' })
+  try {
+    await navigator.share({ files: [file], ...(url.value ? { text: url.value } : {}) })
+  } catch {
+    // Cancelled.
   }
 }
 
@@ -271,6 +356,21 @@ async function stop() {
 .share-chip.is-shared {
   border-style: solid;
   color: rgb(var(--v-theme-primary));
+}
+
+.image-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  padding: 16px 16px 0;
+}
+
+.image-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  border-radius: 8px;
 }
 
 .share-chip:hover {

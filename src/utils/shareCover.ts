@@ -254,7 +254,7 @@ export async function makeShareCover(card: CardPicture): Promise<ShareCover | nu
 }
 
 /** "Send as image": a portrait PNG of the card's front, with the link to its answer. */
-export async function makeCardImage(card: CardPicture): Promise<Blob> {
+export async function makeCardImage(card: CardPicture): Promise<{ jpeg: Blob; png: Blob }> {
   const img = await cardImage(card.content)
   await loadFonts(`${card.title} ${card.collectionTitle ?? ''}`)
   const { canvas, ctx } = canvas2d(IMAGE_W, IMAGE_H)
@@ -285,7 +285,12 @@ export async function makeCardImage(card: CardPicture): Promise<Blob> {
     x, top: footer + 32, width, size: 28, weight: 500, color: SUBTEXT, maxLines: 1
   })
 
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(b => (b ? resolve(b) : reject(new Error('no image'))), 'image/png')
-  )
+  const blob = (type: string, quality?: number) =>
+    new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(b => (b ? resolve(b) : reject(new Error('no image'))), type, quality)
+    )
+  // JPEG to send (the gradient makes a PNG ~900 KB, a JPEG ~150 KB); PNG to
+  // copy, the one image type the clipboard takes.
+  const [jpeg, png] = await Promise.all([blob('image/jpeg', 0.9), blob('image/png')])
+  return { jpeg, png }
 }
