@@ -89,7 +89,10 @@
         <v-btn v-else variant="tonal" size="small" prepend-icon="mdi-content-copy" @click="copy">
           {{ copied ? 'Copied' : 'Copy link' }}
         </v-btn>
-        <span class="shared-brand">Learning App</span>
+        <span class="shared-invite">
+          Someone thought you'd like this.
+          <a v-if="collection && collection.items.length > 1" href="#" @click.prevent="seeTheRest">Want to see the rest? →</a>
+        </span>
       </footer>
     </article>
   </div>
@@ -189,6 +192,12 @@ const swipeStyle = computed(() => ({
   transform: offset.value ? `translateX(${offset.value}px)` : undefined,
   transition: offset.value ? 'none' : 'transform 0.2s ease-out'
 }))
+
+// The next card, or the first one when this is the last.
+function seeTheRest() {
+  const n = collection.value?.items.length ?? 0
+  if (n > 1) void goTo(index.value + 1 < n ? index.value + 1 : 0)
+}
 
 function onKey(e: KeyboardEvent) {
   if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element | null)?.closest('input, textarea')) return
@@ -334,10 +343,22 @@ onMounted(load)
   border-top: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }
 
-.shared-brand {
+.shared-invite {
   margin-left: auto;
-  font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.45);
+  text-align: end;
+  font-size: 0.95rem;
+  color: rgba(var(--v-theme-on-surface), 0.85);
+
+  a {
+    color: rgb(var(--v-theme-primary));
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
 }
 
 @media (max-width: 599.98px) {

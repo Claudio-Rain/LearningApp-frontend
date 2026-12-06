@@ -253,7 +253,7 @@ export async function makeShareCover(card: CardPicture): Promise<ShareCover | nu
   }
 }
 
-/** "Send as image": a portrait PNG of the card's front, with the link to its answer. */
+/** "Send as image": a portrait picture of the card's front, with the link to its answer. */
 export async function makeCardImage(card: CardPicture): Promise<{ jpeg: Blob; png: Blob }> {
   const img = await cardImage(card.content)
   await loadFonts(`${card.title} ${card.collectionTitle ?? ''}`)
@@ -261,7 +261,7 @@ export async function makeCardImage(card: CardPicture): Promise<{ jpeg: Blob; pn
 
   const x = 84
   const width = IMAGE_W - 2 * x
-  const footer = IMAGE_H - 120
+  const footer = IMAGE_H - 160
   const heading = (top: number) =>
     question(ctx, card.title, x, kicker(ctx, card.collectionTitle, x, top, width, 32) + 40, width, img ? 64 : 80, img ? 4 : 7)
 
@@ -280,10 +280,14 @@ export async function makeCardImage(card: CardPicture): Promise<{ jpeg: Blob; pn
   ctx.moveTo(x, footer)
   ctx.lineTo(x + width, footer)
   ctx.stroke()
+  // A quiet invitation, then where the answer is.
   const link = card.url?.replace(/^https?:\/\//, '')
-  textBlock(ctx, link ? `Answer: ${link}` : 'Learning App', {
-    x, top: footer + 32, width, size: 28, weight: 500, color: SUBTEXT, maxLines: 1
+  const after = textBlock(ctx, "Curious? That's how it starts.", {
+    x, top: footer + 30, width, size: 32, weight: 600, color: TEXT, maxLines: 1
   })
+  if (link) {
+    textBlock(ctx, `→ ${link}`, { x, top: after + 6, width, size: 26, weight: 500, color: ACCENT, maxLines: 1 })
+  }
 
   const blob = (type: string, quality?: number) =>
     new Promise<Blob>((resolve, reject) =>
