@@ -52,6 +52,15 @@ const routes: RouteRecordRaw[] = [
     name: 'bulkInsert',
     component: () => import('../views/BulkInsertView.vue')
   },
+  // A shared card, open to anyone with the link (see SharedCardView). `public`
+  // keeps the app's own chrome (app bar, shortcuts, idle slideshow) off it.
+  {
+    path: '/s/:token',
+    name: 'sharedCard',
+    component: () => import('../views/SharedCardView.vue'),
+    props: true,
+    meta: { public: true }
+  },
   {
     path: '/html-bulk-insert',
     name: 'htmlBulkInsert',

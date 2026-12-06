@@ -17,6 +17,7 @@
         :model-value="labelValues[kind]"
         @update:model-value="value => setLabel(kind, value)"
       />
+      <ShareItemButton :item="item" />
     </div>
 
     <LearningItemEditor
@@ -39,6 +40,7 @@ import type { ItemLabelPatch, LearningItem } from '../../database/types'
 import LearningItemEditor from './LearningItemEditor.vue'
 import LearningItemTitleEditor from './LearningItemTitleEditor.vue'
 import ItemLabelPicker from './ItemLabelPicker.vue'
+import ShareItemButton from './ShareItemButton.vue'
 import { streamAnswer, getApiKey, setApiKey, extractText } from '../../utils/claude'
 import { markdownToTiptap } from '../../utils/markdown'
 import { applyTitleDoc, docToPlainTitle, titleDoc } from '../../utils/itemTitle'

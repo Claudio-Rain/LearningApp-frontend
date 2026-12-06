@@ -125,7 +125,7 @@ async function errorFor(res: Response, label: string): Promise<ApiError> {
 export const api = {
   get: <T>(path: string, options?: RequestOptions) => apiRequest<T>('GET', path, undefined, options),
   post: <T>(path: string, body: unknown, options?: RequestOptions) => apiRequest<T>('POST', path, body, options),
-  put: (path: string, body: unknown, options?: RequestOptions) => apiRequest<void>('PUT', path, body, options),
+  put: <T = void>(path: string, body: unknown, options?: RequestOptions) => apiRequest<T>('PUT', path, body, options),
   patch: (path: string, body: unknown, options?: RequestOptions) => apiRequest<void>('PATCH', path, body, options),
   delete: (path: string, options?: RequestOptions) => apiRequest<void>('DELETE', path, undefined, options),
 }

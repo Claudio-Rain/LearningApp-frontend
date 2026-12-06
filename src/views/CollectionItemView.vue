@@ -57,6 +57,7 @@
         </Transition>
         <!-- Swipe to change item; the bar only says where you are. -->
         <span v-if="position" class="detail-count">{{ position.index }}/{{ position.total }}</span>
+        <ShareItemButton v-if="reading" icon :item="selectedItem" />
         <v-btn
           :icon="reading ? 'mdi-pencil-outline' : 'mdi-check'"
           variant="text"
@@ -100,6 +101,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { fromCode } from '@/router/shortIds'
 import { useDisplay } from 'vuetify'
 import LearningItemPanel from '@/shared/components/LearningItemPanel.vue'
+import ShareItemButton from '@/shared/components/ShareItemButton.vue'
 import CollectionAssistant from '@/shared/components/CollectionAssistant.vue'
 import CollectionItemHeader from './collectionItem/components/CollectionItemHeader.vue'
 import LearningItemTable from './collectionItem/components/LearningItemTable.vue'

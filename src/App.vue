@@ -2,12 +2,15 @@
   <v-app>
     <v-main>
       <v-container fluid class="pa-0">
-        <AppBar />
+        <!-- A shared card's page (meta.public) is for visitors: none of the app around it. -->
+        <AppBar v-if="!$route.meta.public" />
         <!-- Keyed by collection: going to another collection (Alt+↓, a swipe) gives a
              fresh view, while opening items inside one collection keeps it. -->
         <router-view :key="String($route.params.id ?? $route.name)" />
-        <ShortcutsHelp />
-        <DeleteDialog />
+        <template v-if="!$route.meta.public">
+          <ShortcutsHelp />
+          <DeleteDialog />
+        </template>
       </v-container>
     </v-main>
   </v-app>

@@ -99,7 +99,8 @@ export function useIdlePresentation(router: Router): void {
   const onMove = () => { if (document.hasFocus()) touch() }
 
   const tick = () => {
-    if (!idlePresentationEnabled.value) return touch()
+    // Not on a shared card's page: someone may be reading it, and it isn't the app.
+    if (!idlePresentationEnabled.value || router.currentRoute.value.meta.public) return touch()
     if (Date.now() - lastActivity < IDLE_PRESENT_MS) return
     // Hidden tab (another window covering it counts on Windows): nobody is
     // watching yet, but it stays idle, so it presents as soon as it shows again.
