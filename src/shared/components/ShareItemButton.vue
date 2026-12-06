@@ -32,6 +32,9 @@
           <div v-if="error" class="text-body-2 text-error mt-2">{{ error }}</div>
         </v-card-text>
         <v-card-actions>
+          <v-btn variant="text" :loading="imaging" prepend-icon="mdi-image-outline" @click="sendImage">
+            As image
+          </v-btn>
           <v-spacer />
           <v-btn color="primary" variant="flat" :loading="working" prepend-icon="mdi-link-variant" @click="create">
             Create link
@@ -58,6 +61,13 @@
         <v-list density="compact" class="py-1">
           <v-list-item v-if="canNativeShare" prepend-icon="mdi-export-variant" title="Share…" @click="nativeShare" />
           <v-list-item prepend-icon="mdi-content-copy" title="Copy link" @click="copy" />
+          <v-list-item
+            prepend-icon="mdi-image-outline"
+            title="Send as image"
+            subtitle="A picture of the question, for any app"
+            :disabled="imaging"
+            @click="sendImage"
+          />
           <v-list-item prepend-icon="mdi-whatsapp" title="WhatsApp" :href="whatsappUrl" target="_blank" rel="noopener" />
           <v-list-item prepend-icon="mdi-alpha-x-box-outline" title="X" :href="xUrl" target="_blank" rel="noopener" />
           <v-list-item prepend-icon="mdi-send-outline" title="Telegram" :href="telegramUrl" target="_blank" rel="noopener" />
@@ -66,7 +76,7 @@
           <v-list-item
             prepend-icon="mdi-image-refresh-outline"
             title="Update preview"
-            subtitle="After changing the card's image"
+            subtitle="After changing the card"
             :disabled="working"
             @click="create"
           />
@@ -83,8 +93,9 @@
 import { computed, ref, watch } from 'vue'
 import type { LearningItem } from '@/database/types'
 import { getShareToken, shareLearningItem, shareUrl, unshareLearningItem } from '@/database/remote/shares'
-import { makeShareCover } from '@/utils/shareCover'
+import { makeCardImage, makeShareCover, type CardPicture } from '@/utils/shareCover'
 import { ApiError } from '@/database/remote/api'
+import { getCollections } from '@/database/local/collections'
 
 const props = defineProps<{
   item: LearningItem
@@ -95,6 +106,7 @@ const props = defineProps<{
 const open = ref(false)
 const loading = ref(false)
 const working = ref(false)
+const imaging = ref(false)
 const token = ref<string>()
 const error = ref<string>()
 const toast = ref(false)
@@ -153,7 +165,7 @@ async function create() {
   error.value = undefined
   working.value = true
   try {
-    const cover = await makeShareCover(props.item.content)
+    const cover = await makeShareCover(await picture())
     token.value = await shareLearningItem(remoteId.value, cover)
     if (isNew) await copy()
     else say('Preview updated')
@@ -178,6 +190,47 @@ async function nativeShare() {
     await navigator.share({ title: shareText.value, url: url.value })
   } catch {
     // Cancelled by the person: nothing to say.
+  }
+}
+
+async function picture(): Promise<CardPicture> {
+  const collection = (await getCollections().catch(() => [])).find(c => c.id === props.item.collectionId)
+  return { title: props.item.title, collectionTitle: collection?.title, content: props.item.content, url: url.value || undefined }
+}
+
+/**
+ * The card's front as a picture. On a phone it goes to the share sheet (any
+ * app, as a photo); elsewhere it's copied to paste into a chat, or downloaded
+ * when even that isn't allowed.
+ */
+async function sendImage() {
+  imaging.value = true
+  try {
+    const blob = await makeCardImage(await picture())
+    const file = new File([blob], 'card.png', { type: 'image/png' })
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], ...(url.value ? { text: url.value } : {}) })
+      } catch {
+        // Cancelled.
+      }
+      return
+    }
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      say('Image copied: paste it in the chat')
+    } catch {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = 'card.png'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+      say('Image downloaded')
+    }
+  } catch {
+    say("Couldn't make the image")
+  } finally {
+    imaging.value = false
   }
 }
 
