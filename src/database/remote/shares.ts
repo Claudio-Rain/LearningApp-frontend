@@ -44,6 +44,22 @@ export async function getSharedCard(token: string): Promise<SharedCard | undefin
   return api.get<SharedCard | undefined>(`public/shares/${encodeURIComponent(token)}`, { allowNotFound: true })
 }
 
+/** The shared card's collection: titles in order, and where the shared card sits. */
+export interface SharedCollection {
+  title?: string
+  start: number
+  items: { title: string; titleContent?: JSONContent }[]
+}
+
+export async function getSharedCollection(token: string): Promise<SharedCollection | undefined> {
+  return api.get<SharedCollection | undefined>(`public/shares/${encodeURIComponent(token)}/collection`, { allowNotFound: true })
+}
+
+/** One card of the shared card's collection, by its place in that order. */
+export async function getSharedSibling(token: string, index: number): Promise<SharedCard | undefined> {
+  return api.get<SharedCard | undefined>(`public/shares/${encodeURIComponent(token)}/collection/${index}`, { allowNotFound: true })
+}
+
 /** The page anyone can open: /s/<token>, on the server that serves the app. */
 export function shareUrl(token: string): string {
   return `${apiBaseUrl().replace(/\/api$/, '')}/s/${encodeURIComponent(token)}`

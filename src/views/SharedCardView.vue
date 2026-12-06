@@ -1,7 +1,8 @@
 <!-- SharedCardView.vue — /s/:token, what anyone with a shared link sees: one
      card laid out as a short article (question as the headline, answer as the
-     body). Read-only, no app bar, and it never touches the local database: a
-     visitor has none of the owner's data, only this card from the server. -->
+     body), with the rest of its collection a tap, swipe or arrow key away.
+     Read-only, no app bar, and it never touches the local database: a visitor
+     has none of the owner's data, only this collection from the server. -->
 <template>
   <div class="shared-page">
     <div v-if="state === 'loading'" class="shared-center">
@@ -20,17 +21,60 @@
       <v-btn class="mt-4" variant="tonal" @click="load">Try again</v-btn>
     </div>
 
-    <article v-else-if="card" class="shared-article">
-      <div v-if="card.collectionTitle" class="shared-kicker" dir="auto">{{ card.collectionTitle }}</div>
-
-      <header class="shared-title">
-        <TiptapDisplay v-if="card.titleContent" :content="card.titleContent" />
-        <MathText v-else tag="h1" :text="card.title" />
-      </header>
-
-      <div class="shared-body">
-        <TiptapDisplay :content="card.content || EMPTY_DOC" />
+    <article v-else-if="card" ref="articleEl" class="shared-article" :style="swipeStyle">
+      <div class="shared-top">
+        <v-menu v-if="collection" location="bottom start" max-height="70vh">
+          <template #activator="{ props: menuProps }">
+            <button v-bind="menuProps" type="button" class="shared-kicker shared-kicker--button" dir="auto">
+              <v-icon icon="mdi-format-list-bulleted" size="16" />
+              <span>{{ collection.title || card.collectionTitle }}</span>
+            </button>
+          </template>
+          <v-list density="compact" class="py-1" max-width="420">
+            <v-list-item
+              v-for="(entry, i) in collection.items"
+              :key="i"
+              :active="i === index"
+              color="primary"
+              @click="goTo(i)"
+            >
+              <v-list-item-title class="shared-entry" dir="auto">{{ i + 1 }}. {{ entry.title }}</v-list-item-title>
+            </v-list-item>
+          </v-list>
+        </v-menu>
+        <div v-else-if="card.collectionTitle" class="shared-kicker" dir="auto">{{ card.collectionTitle }}</div>
       </div>
+
+      <div v-if="cardLoading" class="shared-center shared-center--small">
+        <v-progress-circular indeterminate />
+      </div>
+
+      <template v-else>
+        <header class="shared-title">
+          <TiptapDisplay v-if="card.titleContent" :content="card.titleContent" />
+          <MathText v-else tag="h1" :text="card.title" />
+        </header>
+
+        <div class="shared-body">
+          <TiptapDisplay :content="card.content || EMPTY_DOC" />
+        </div>
+      </template>
+
+      <!-- Through the rest of the collection: these, a swipe, or ← / →. -->
+      <nav v-if="collection && collection.items.length > 1" class="shared-nav">
+        <v-btn variant="tonal" prepend-icon="mdi-chevron-left" :disabled="index <= 0" @click="goTo(index - 1)">
+          Previous
+        </v-btn>
+        <span class="shared-count">{{ index + 1 }} / {{ collection.items.length }}</span>
+        <v-btn
+          variant="tonal"
+          append-icon="mdi-chevron-right"
+          :disabled="index >= collection.items.length - 1"
+          @click="goTo(index + 1)"
+        >
+          Next
+        </v-btn>
+      </nav>
 
       <footer class="shared-footer">
         <v-btn
@@ -52,12 +96,22 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import TiptapDisplay from '@/shared/components/TiptapDisplay.vue'
 import MathText from '@/shared/components/MathText.vue'
-import { getSharedCard, type SharedCard } from '@/database/remote/shares'
+import {
+  getSharedCard,
+  getSharedCollection,
+  getSharedSibling,
+  type SharedCard,
+  type SharedCollection
+} from '@/database/remote/shares'
+import { useSwipeNav } from './study/composables/useSwipeNav'
 
 const props = defineProps<{ token: string }>()
+const route = useRoute()
+const router = useRouter()
 
 const EMPTY_DOC = { type: 'doc', content: [] }
 const card = ref<SharedCard>()
@@ -65,16 +119,84 @@ const state = ref<'loading' | 'ready' | 'missing' | 'error'>('loading')
 const copied = ref(false)
 const canNativeShare = typeof navigator.share === 'function'
 
+// The rest of the shared card's collection. `index` is the card on screen;
+// ?i= keeps it across a reload (and in a link copied from here).
+const collection = ref<SharedCollection>()
+const index = ref(0)
+const cardLoading = ref(false)
+const cache = new Map<number, SharedCard>()
+
+function queryIndex(): number | undefined {
+  const i = Number(route.query.i)
+  return Number.isInteger(i) && i >= 0 ? i : undefined
+}
+
 async function load() {
   state.value = 'loading'
   try {
-    card.value = await getSharedCard(props.token)
-    state.value = card.value ? 'ready' : 'missing'
-    if (card.value) document.title = card.value.title
+    const [shared, col] = await Promise.all([
+      getSharedCard(props.token),
+      getSharedCollection(props.token).catch(() => undefined)
+    ])
+    card.value = shared
+    state.value = shared ? 'ready' : 'missing'
+    if (!shared) return
+    document.title = shared.title
+    if (col && col.items.length) {
+      collection.value = col
+      index.value = col.start
+      cache.set(col.start, shared)
+      const wanted = queryIndex()
+      if (wanted !== undefined && wanted !== col.start && wanted < col.items.length) await goTo(wanted)
+    }
   } catch {
     state.value = 'error'
   }
 }
+
+async function goTo(i: number) {
+  const col = collection.value
+  if (!col || i < 0 || i >= col.items.length || (i === index.value && !cardLoading.value)) return
+  const from = index.value
+  index.value = i
+  window.scrollTo({ top: 0 })
+  let next = cache.get(i)
+  if (!next) {
+    cardLoading.value = true
+    try {
+      next = await getSharedSibling(props.token, i)
+    } catch {
+      next = undefined
+    }
+    // Another card was picked while this one loaded.
+    if (index.value !== i) return
+    cardLoading.value = false
+    // Gone or unreachable: stay on the card that was showing.
+    if (!next) {
+      index.value = from
+      return
+    }
+    cache.set(i, next)
+  }
+  void router.replace({ query: i === col.start ? {} : { i: String(i) } })
+  card.value = next
+  document.title = next.title
+}
+
+const articleEl = ref<HTMLElement | null>(null)
+const { offset } = useSwipeNav(articleEl, { prev: () => goTo(index.value - 1), next: () => goTo(index.value + 1) })
+const swipeStyle = computed(() => ({
+  transform: offset.value ? `translateX(${offset.value}px)` : undefined,
+  transition: offset.value ? 'none' : 'transform 0.2s ease-out'
+}))
+
+function onKey(e: KeyboardEvent) {
+  if (e.altKey || e.ctrlKey || e.metaKey || (e.target as Element | null)?.closest('input, textarea')) return
+  if (e.key === 'ArrowLeft') void goTo(index.value - 1)
+  else if (e.key === 'ArrowRight') void goTo(index.value + 1)
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 async function nativeShare() {
   try {
@@ -111,6 +233,47 @@ onMounted(load)
 .shared-article {
   max-width: 720px;
   margin: 0 auto;
+}
+
+.shared-top {
+  margin-bottom: 12px;
+}
+
+.shared-kicker--button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0 -8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+
+  &:hover {
+    background: rgba(var(--v-theme-primary), 0.08);
+  }
+}
+
+.shared-entry {
+  white-space: normal;
+}
+
+.shared-center--small {
+  min-height: 30vh;
+}
+
+.shared-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 40px;
+}
+
+.shared-count {
+  font-variant-numeric: tabular-nums;
+  color: rgba(var(--v-theme-on-surface), 0.7);
 }
 
 .shared-kicker {

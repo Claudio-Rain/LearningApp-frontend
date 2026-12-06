@@ -27,7 +27,7 @@
         <v-card-text class="pb-2">
           <div class="text-subtitle-2 mb-1">Share this card</div>
           <div class="text-body-2 text-medium-emphasis">
-            Anyone with the link can read this card, and only this card. You can stop sharing at any time.
+            Anyone with the link can read this card and go through the rest of its collection. You can stop sharing at any time.
           </div>
           <div v-if="error" class="text-body-2 text-error mt-2">{{ error }}</div>
         </v-card-text>
