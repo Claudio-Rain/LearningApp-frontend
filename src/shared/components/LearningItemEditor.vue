@@ -234,7 +234,8 @@ const normalizeContent = (content: JSONContent): JSONContent => {
 const editor = new Editor({
   editable: !props.readonly,
   extensions: [
-    StarterKit,
+    // Its plain code block would clash with the highlighted one below.
+    StarterKit.configure({ codeBlock: false }),
     ResizableImage,
     Color,
     TextStyle,

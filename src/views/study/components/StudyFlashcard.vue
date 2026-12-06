@@ -28,10 +28,11 @@
     </div>
     </Transition>
 
-    <Transition :name="smooth ? 'ratings-fade' : 'instant'">
-    <div v-if="flipped" class="ratings">
+    <!-- Always laid out, only hidden on the question: when it came and went,
+         the card above changed height and its centred question jumped. -->
+    <div class="ratings" :class="{ 'ratings--hidden': !flipped }" :inert="!flipped">
 
-      <div class="rating-buttons" @pointerenter="onHover($event, true)" @pointerleave="onHover($event, false)">
+      <div class="rating-buttons" @pointermove="onHover($event, true)" @pointerleave="onHover($event, false)">
         <v-btn
           v-for="r in RATING_BUTTONS"
           :key="r.label"
@@ -47,7 +48,7 @@
 
       <!-- Shortcuts that move a card all the way in one rating, instead of
            nudging it 0.10-0.15 at a time. -->
-      <div class="jump-row" @pointerenter="onHover($event, true)" @pointerleave="onHover($event, false)">
+      <div class="jump-row" @pointermove="onHover($event, true)" @pointerleave="onHover($event, false)">
         <v-btn color="grey-darken-1" variant="text" size="small" title="Reset strength to 0 (press 0)" @click="emit('rate', EASE.reset)">
           <v-icon start size="18">mdi-restart</v-icon>
           Start over
@@ -58,7 +59,6 @@
         </v-btn>
       </div>
     </div>
-    </Transition>
   </div>
 </template>
 
@@ -82,7 +82,9 @@ const emit = defineEmits<{
   'rating-hover': [over: boolean]
 }>()
 
-// Mouse only: a tap fires pointerenter with no leave to match.
+// Mouse only: a tap fires pointer events with no leave to match. Movement, not
+// enter: the ratings appearing under a resting mouse fire pointerenter too, and
+// that held a presentation on its first card for as long as the mouse sat there.
 const onHover = (e: PointerEvent, over: boolean) => {
   if (e.pointerType === 'mouse') emit('rating-hover', over)
 }
@@ -194,25 +196,26 @@ const EMPTY_DOC = { type: 'doc', content: [] }
   width: 100%;
 }
 
-.ratings-fade-enter-active {
-  transition: opacity 0.35s ease 0.1s;
-}
-
-.ratings-fade-leave-active {
-  transition: opacity 0.15s ease;
-}
-
-.ratings-fade-enter-from,
-.ratings-fade-leave-to {
+.ratings--hidden {
   opacity: 0;
+  visibility: hidden;
+}
+
+/* Presenting, they fade in after the answer and out quickly. */
+.smooth .ratings {
+  transition: opacity 0.35s ease 0.1s, visibility 0s linear 0s;
+}
+
+.smooth .ratings--hidden {
+  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .smooth .card-side,
   .card-swap-enter-active,
   .card-swap-leave-active,
-  .ratings-fade-enter-active,
-  .ratings-fade-leave-active {
+  .smooth .ratings,
+  .smooth .ratings--hidden {
     transition: none;
   }
 }

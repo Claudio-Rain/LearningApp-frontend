@@ -164,7 +164,6 @@ const titleRtl = computed(() => {
 })
 
 watch(() => props.item.id, () => {
-  console.log('[LearningItemPanel] item ID changed', { newId: props.item.id, contentLength: props.item.content ? JSON.stringify(props.item.content).length : 0 })
   content.value = typeof props.item.content === 'string'
     ? { type: 'doc', content: [] }
     : props.item.content ?? { type: 'doc', content: [] }
@@ -192,19 +191,16 @@ watch(
 )
 
 const handleContentChange = (val: JSONContent) => {
-  console.log('[LearningItemPanel] handleContentChange', { itemId: props.item.id, contentLength: JSON.stringify(val).length, content: JSON.stringify(val) })
   content.value = val
   if (contentTimer) clearTimeout(contentTimer)
   contentTimer = setTimeout(async () => {
     contentTimer = null
-    console.log('[LearningItemPanel] saving to DB after 500ms', { itemId: props.item.id, contentLength: JSON.stringify(val).length, content: JSON.stringify(val) })
     const lastModified = formatISO(new Date())
     await editLearningItem({
       ...toRaw(props.item),
       content: val,
       lastModified
     })
-    console.log('[LearningItemPanel] emitting update:content', { itemId: props.item.id, contentLength: JSON.stringify(val).length, content: JSON.stringify(val) })
     emit('update:content', props.item.id!, val, lastModified)
   }, 500)
 }

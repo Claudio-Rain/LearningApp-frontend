@@ -31,7 +31,8 @@ const props = defineProps<{ content: JSONContent }>()
 
 const editor = new Editor({
   extensions: [
-    StarterKit,
+    // Its plain code block would clash with the highlighted one below.
+    StarterKit.configure({ codeBlock: false }),
     Image,
     Color,
     TextStyle,
