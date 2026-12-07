@@ -7,7 +7,9 @@ import type { ShareCover } from '@/database/remote/shares'
  *   the card's first image, or, for a card without one, its question on a
  *   dark background with a soft colour wash;
  * - "Send as image": a portrait picture (collection, question, first image and
- *   the link) that goes to any app as a photo, previews or not.
+ *   the link) that goes to any app as a photo, previews or not;
+ * - the same with the answer: the question plus a short AI summary of the
+ *   answer, so the picture stands on its own.
  * Cards keep their images as SVG, which those apps don't show, hence PNG.
  */
 
@@ -133,7 +135,7 @@ function background(ctx: CanvasRenderingContext2D, w: number, h: number) {
 // The fonts the page has may not be loaded yet (Vazirmatn only loads for Persian).
 async function loadFonts(text: string) {
   try {
-    await Promise.all([document.fonts.load(`700 40px ${FONT}`, text), document.fonts.load(`500 40px ${FONT}`, text)])
+    await Promise.all([400, 500, 600, 700].map(w => document.fonts.load(`${w} 40px ${FONT}`, text)))
   } catch {
     // Falls back to the system font.
   }
@@ -274,18 +276,29 @@ export async function makeCardImage(card: CardPicture): Promise<{ jpeg: Blob; pn
     centered(ctx, IMAGE_W, IMAGE_H, 96, footer - 40, heading)
   }
 
+  // Below the line, only where the answer is.
+  footerLine(ctx, x, width, footer, card.url)
+  return toBlobs(canvas)
+}
+
+const rule = (ctx: CanvasRenderingContext2D, x: number, width: number, y: number) => {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)'
   ctx.lineWidth = 2
   ctx.beginPath()
-  ctx.moveTo(x, footer)
-  ctx.lineTo(x + width, footer)
+  ctx.moveTo(x, y)
+  ctx.lineTo(x + width, y)
   ctx.stroke()
-  // Below the line, only where the answer is.
-  const link = card.url?.replace(/^https?:\/\//, '')
+}
+
+function footerLine(ctx: CanvasRenderingContext2D, x: number, width: number, footer: number, url?: string) {
+  rule(ctx, x, width, footer)
+  const link = url?.replace(/^https?:\/\//, '')
   if (link) {
     textBlock(ctx, `→ ${link}`, { x, top: footer + 36, width, size: 28, weight: 500, color: ACCENT, maxLines: 1 })
   }
+}
 
+async function toBlobs(canvas: HTMLCanvasElement): Promise<{ jpeg: Blob; png: Blob }> {
   const blob = (type: string, quality?: number) =>
     new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(b => (b ? resolve(b) : reject(new Error('no image'))), type, quality)
@@ -294,4 +307,153 @@ export async function makeCardImage(card: CardPicture): Promise<{ jpeg: Blob; pn
   // copy, the one image type the clipboard takes.
   const [jpeg, png] = await Promise.all([blob('image/jpeg', 0.9), blob('image/png')])
   return { jpeg, png }
+}
+
+/** One line of a share summary, split into what gets emphasis and what doesn't. */
+export interface AnswerLine {
+  /** "→ ..." in the summary: the takeaway, drawn in a tinted box. */
+  takeaway: boolean
+  /** The term before "term: explanation", if the line has that shape. */
+  term?: string
+  rest: string
+}
+
+// A term is short: "stdio:", "Transient:", "Salâm — سلام:". A long text before
+// a colon is a sentence, not a term.
+const MAX_TERM = 32
+
+export function parseAnswerLine(line: string): AnswerLine {
+  const takeaway = /^\s*→/.test(line)
+  const text = line.replace(/^\s*→\s*/, '').trim()
+  const colon = text.indexOf(': ')
+  const head = text.slice(0, colon)
+  if (colon > 0 && colon < MAX_TERM && !head.includes(';') && head.split(/\s+/).length <= 5) return { takeaway, term: text.slice(0, colon + 1), rest: text.slice(colon + 2) }
+  return { takeaway, rest: text }
+}
+
+type Run = { text: string; strong: boolean }
+
+/**
+ * Draws an answer line left to right with its term in bold accent. Wraps word
+ * by word, but each line's runs of one style go out in one fillText, so a
+ * Persian phrase inside keeps its own right-to-left order. Returns where it ends.
+ */
+function richLine(
+  ctx: CanvasRenderingContext2D,
+  line: AnswerLine,
+  o: { x: number; top: number; width: number; size: number; weight: number; lineHeight: number }
+): number {
+  const font = (strong: boolean) => `${strong ? 700 : o.weight} ${o.size}px ${FONT}`
+  const words: Run[] = [
+    ...(line.term ?? '').split(/\s+/).filter(Boolean).map(text => ({ text, strong: true })),
+    ...line.rest.split(/\s+/).filter(Boolean).map(text => ({ text, strong: false })),
+  ]
+  const width = (w: Run) => {
+    ctx.font = font(w.strong)
+    return ctx.measureText(w.text).width
+  }
+  ctx.font = font(false)
+  const space = ctx.measureText(' ').width
+
+  const lines: Run[][] = []
+  let current: Run[] = []
+  let used = 0
+  for (const w of words) {
+    const wWidth = width(w)
+    if (current.length && used + space + wWidth > o.width) {
+      lines.push(current)
+      current = []
+      used = 0
+    }
+    used += (current.length ? space : 0) + wWidth
+    current.push(w)
+  }
+  if (current.length) lines.push(current)
+
+  // A Persian line runs from the right edge leftwards, term first (on the right).
+  const rtl = isRtl(`${line.term ?? ''} ${line.rest}`)
+  ctx.textBaseline = 'top'
+  ctx.direction = rtl ? 'rtl' : 'ltr'
+  ctx.textAlign = rtl ? 'right' : 'left'
+  const step = o.size * o.lineHeight
+  lines.forEach((words, i) => {
+    let cx = rtl ? o.x + o.width : o.x
+    const groups: Run[] = []
+    for (const w of words) {
+      const last = groups[groups.length - 1]
+      if (last?.strong === w.strong) last.text += ` ${w.text}`
+      else groups.push({ ...w })
+    }
+    for (const g of groups) {
+      ctx.font = font(g.strong)
+      ctx.fillStyle = g.strong ? ACCENT : TEXT
+      ctx.fillText(g.text, cx, o.top + i * step)
+      cx += (ctx.measureText(g.text).width + space) * (rtl ? -1 : 1)
+    }
+  })
+  return o.top + lines.length * step
+}
+
+/** Question labels like "L1 " / "L2 " are the collection's own levels, not part of the question. */
+const shareTitle = (title: string) => title.replace(/^L\d+\s+/, '')
+
+/**
+ * "Send as image" with the answer: the question as the heading, then the
+ * answer in body text, a size down and a weight lighter, so the hierarchy reads
+ * at a glance. In each line the term before ":" is bold accent; a "→" line is
+ * the takeaway, in a tinted box. The text shrinks until it fits; the block sits
+ * centred.
+ */
+export async function makeAnswerImage(card: CardPicture, answer: string[]): Promise<{ jpeg: Blob; png: Blob }> {
+  await loadFonts(`${card.title} ${card.collectionTitle ?? ''} ${answer.join(' ')}`)
+  const { canvas, ctx } = canvas2d(IMAGE_W, IMAGE_H)
+  const lines = answer.map(parseAnswerLine)
+
+  const x = 84
+  const width = IMAGE_W - 2 * x
+  const top = 96
+  // Without a link there's nothing to put under a footer line: use the space.
+  const footer = IMAGE_H - 160
+  const bottom = card.url ? footer - 40 : IMAGE_H - 96
+  const mark = 5 // the accent bar before each plain line
+  const indent = mark + 24
+  const pad = 28 // inside the takeaway box
+
+  const draw = (from: number, size: number) => {
+    let y = question(ctx, shareTitle(card.title), x, kicker(ctx, card.collectionTitle, x, from, width, 28) + 32, width, Math.round(size * 1.75), 4)
+    y += size * 1.3
+    for (const line of lines) {
+      const start = y
+      if (line.takeaway) {
+        // Measured first (drawn off the bottom edge), then the box, then the text on it.
+        const h = richLine(ctx, line, { x: x + pad, top: IMAGE_H, width: width - 2 * pad, size, weight: 600, lineHeight: 1.4 }) - IMAGE_H
+        ctx.fillStyle = `rgba(${WASH_A}, 0.14)`
+        ctx.beginPath()
+        ctx.roundRect(x, start, width, h + 2 * pad - size * 0.4, 18)
+        ctx.fill()
+        y = richLine(ctx, line, { x: x + pad, top: start + pad, width: width - 2 * pad, size, weight: 600, lineHeight: 1.4 }) + pad - size * 0.4
+      } else {
+        // The bar sits where the line starts: on the right for Persian.
+        const rtl = isRtl(`${line.term ?? ''} ${line.rest}`)
+        y = richLine(ctx, line, { x: rtl ? x : x + indent, top: y, width: width - indent, size, weight: 400, lineHeight: 1.4 })
+        ctx.fillStyle = `rgba(${WASH_A}, 0.7)`
+        ctx.beginPath()
+        ctx.roundRect(rtl ? x + width - mark : x, start + size * 0.2, mark, Math.max(size, y - start - size * 0.5), mark / 2)
+        ctx.fill()
+      }
+      y += size * 0.75
+    }
+    return y - size * 0.75
+  }
+
+  // Largest body size whose whole block fits.
+  let size = 38
+  for (; size > 24; size -= 2) {
+    background(ctx, IMAGE_W, IMAGE_H)
+    if (draw(top, size) <= bottom) break
+  }
+  centered(ctx, IMAGE_W, IMAGE_H, top, bottom, from => draw(from, size))
+
+  if (card.url) footerLine(ctx, x, width, footer, card.url)
+  return toBlobs(canvas)
 }

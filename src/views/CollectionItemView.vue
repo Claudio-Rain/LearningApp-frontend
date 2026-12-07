@@ -247,7 +247,10 @@ const { offset: listOffset } = useSwipeNav(
 const swipeStyle = (offset: number) =>
   offset ? { transform: `translateX(${offset}px)`, transition: 'none' } : undefined
 
-onMounted(() => collectionItems.load(itemId))
+onMounted(async () => {
+  await collectionItems.load(itemId)
+  void collectionItems.refresh()
+})
 // Leaving the collection stops its Listen.
 onBeforeUnmount(() => {
   if (player.queue?.id === collectionId) stopAudio()

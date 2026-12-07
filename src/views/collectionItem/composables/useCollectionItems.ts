@@ -216,7 +216,8 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     patch: ItemEditPatch,
     lastModified: string
   ) => {
-    mergeLocalItem(id, patch, lastModified)
+    // New content made the stored share summary stale (editLearningItem dropped it in the DB).
+    mergeLocalItem(id, 'content' in patch ? { ...patch, shareSummary: null } : patch, lastModified)
     await touchCollection(lastModified)
   }
 
@@ -298,6 +299,23 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     }
   }
 
+  /**
+   * Quiet pull on open: the list shows what's on this device at once, then the
+   * server's copy is folded in. Without it, content added on the server (audio
+   * clips from audio.mjs, card rewrites) only reached a collection after the
+   * app-wide sync, which skips runs less than 5 minutes apart.
+   */
+  const refresh = async () => {
+    if (!navigator.onLine) return
+    try {
+      await Promise.all(groups.value.map(g => pullLearningItems(g.id)))
+    } catch (error) {
+      console.error('Background pull failed:', error)
+      return
+    }
+    await read(selectedItem.value?.id)
+  }
+
   return {
     collection,
     allCollections,
@@ -316,6 +334,7 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     reorderItem,
     setOrder,
     touchCollection,
-    pull
+    pull,
+    refresh
   }
 }

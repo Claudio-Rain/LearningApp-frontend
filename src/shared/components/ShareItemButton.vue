@@ -89,8 +89,26 @@
   <!-- "Send as image": see it first, then copy, download or (phone) share it. -->
   <v-dialog v-model="imageOpen" max-width="440">
     <v-card>
+      <!-- The question alone (they think, then open the link), or with a short
+           AI summary of the answer so the picture stands on its own. -->
+      <div class="image-mode">
+        <v-btn-toggle v-model="imageMode" mandatory density="compact" variant="outlined" divided>
+          <v-btn value="question" size="small">Question</v-btn>
+          <v-btn value="answer" size="small">With answer</v-btn>
+        </v-btn-toggle>
+        <v-btn
+          v-if="imageMode === 'answer'"
+          icon="mdi-refresh"
+          size="small"
+          variant="text"
+          title="Summarize again"
+          :disabled="imaging"
+          @click="resummarize"
+        />
+      </div>
       <div class="image-preview">
-        <img v-if="image" :src="image.src" alt="The card as an image" />
+        <img v-if="image && !imaging" :src="image.src" alt="The card as an image" />
+        <div v-else-if="!imaging && imageError" class="text-body-2 text-medium-emphasis pa-4">{{ imageError }}</div>
         <v-progress-circular v-else indeterminate />
       </div>
       <v-card-actions class="flex-wrap">
@@ -127,7 +145,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { LearningItem } from '@/database/types'
 import { getShareToken, shareLearningItem, shareUrl, unshareLearningItem } from '@/database/remote/shares'
-import { makeCardImage, makeShareCover, type CardPicture } from '@/utils/shareCover'
+import { makeAnswerImage, makeCardImage, makeShareCover, type CardPicture } from '@/utils/shareCover'
+import { summarizeAnswer } from '@/utils/claude/summary'
 import { ApiError } from '@/database/remote/api'
 import { getCollections } from '@/database/local/collections'
 
@@ -175,8 +194,9 @@ watch(remoteId, () => {
   if (open.value) void load()
 })
 
+// Drawn ahead only for the question alone: the answer version costs a request.
 watch(open, isOpen => {
-  if (isOpen) void load().then(() => prepareImage().catch(() => undefined))
+  if (isOpen) void load().then(() => (imageMode.value === 'question' ? prepareImage() : undefined)).catch(() => undefined)
 })
 
 onBeforeUnmount(() => {
@@ -251,7 +271,39 @@ interface CardImage {
 
 const image = ref<CardImage>()
 const imageOpen = ref(false)
+const imageMode = ref<'question' | 'answer'>('question')
+const imageError = ref<string>()
 let drawing: { key: string; promise: Promise<void> } | undefined
+
+// The summary written ahead (content.mjs summaries) costs nothing; otherwise one
+// is asked for, once per version of the card. "Summarize again" asks anew.
+let summary: { key: string; lines: Promise<string[]> } | undefined
+let summaryRun = 0
+const summaryKey = () => `${props.item.id}|${props.item.lastModified}`
+const storedLines = () => (summaryRun === 0 ? (props.item.shareSummary ?? '').split('\n').map(l => l.trim()).filter(Boolean) : [])
+function answerLines(): Promise<string[]> {
+  const stored = storedLines()
+  if (stored.length) return Promise.resolve(stored)
+  const key = summaryKey()
+  if (summary?.key !== key) {
+    const lines = summarizeAnswer(props.item.title, props.item.content)
+    summary = { key, lines }
+    lines.catch(() => {
+      if (summary?.lines === lines) summary = undefined
+    })
+  }
+  return summary.lines
+}
+
+watch(imageMode, () => {
+  if (imageOpen.value) void sendImage()
+})
+
+function resummarize() {
+  summary = undefined
+  summaryRun++
+  void sendImage()
+}
 
 // The OS share sheet is for phones; on a computer, copy and paste is the way.
 const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
@@ -260,14 +312,18 @@ const canShareFiles =
   typeof navigator.canShare === 'function' &&
   navigator.canShare({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] })
 
-const imageKey = () => `${props.item.id}|${props.item.lastModified}|${url.value}`
+// "Summarize again" bumps summaryRun, so the same card is drawn again with the new summary.
+const imageKey = () =>
+  `${props.item.id}|${props.item.lastModified}|${url.value}|${imageMode.value === 'answer' ? `a${summaryRun}` : 'q'}`
 
 function prepareImage(): Promise<void> {
   const key = imageKey()
   if (image.value?.key === key) return Promise.resolve()
   if (drawing?.key === key) return drawing.promise
+  const withAnswer = imageMode.value === 'answer'
   const promise = (async () => {
-    const { jpeg, png } = await makeCardImage(await picture())
+    const card = await picture()
+    const { jpeg, png } = withAnswer ? await makeAnswerImage(card, await answerLines()) : await makeCardImage(card)
     if (imageKey() !== key) return
     if (image.value) URL.revokeObjectURL(image.value.src)
     image.value = { key, src: URL.createObjectURL(jpeg), jpeg, png }
@@ -278,16 +334,32 @@ function prepareImage(): Promise<void> {
   return promise
 }
 
+// Switching mode mid-draw starts another run; only the latest one settles the dialog.
+let imageRun = 0
 async function sendImage() {
+  const run = ++imageRun
   imageOpen.value = true
   imaging.value = true
+  imageError.value = undefined
+  const withAnswer = imageMode.value === 'answer'
   try {
     await prepareImage()
-  } catch {
-    imageOpen.value = false
-    say("Couldn't make the image")
+  } catch (err) {
+    if (run !== imageRun) return
+    if (!withAnswer) {
+      imageOpen.value = false
+      say("Couldn't make the image")
+    } else {
+      // Stay in the dialog: "Question" still works without a key or a connection.
+      if (image.value) URL.revokeObjectURL(image.value.src)
+      image.value = undefined
+      imageError.value =
+        err instanceof Error && err.message === 'No API key set'
+          ? 'Adding the answer needs your Claude API key (Settings).'
+          : "Couldn't summarize the answer. Try again, or send the question alone."
+    }
   } finally {
-    imaging.value = false
+    if (run === imageRun) imaging.value = false
   }
 }
 
@@ -356,6 +428,14 @@ async function stop() {
 .share-chip.is-shared {
   border-style: solid;
   color: rgb(var(--v-theme-primary));
+}
+
+.image-mode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 16px 0;
 }
 
 .image-preview {

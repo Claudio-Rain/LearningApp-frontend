@@ -71,6 +71,10 @@ export interface LearningItem extends Syncable {
   // sort after the placed ones, by title. Fractional, so a move rewrites only
   // the moved item. See utils/itemOrder.ts.
   position?: number
+  // The answer cut to 2-4 lines ("\n" between them) for the "With answer"
+  // share picture, written ahead by content.mjs so sharing costs no API call.
+  // Dropped whenever the content changes (editLearningItem), so it's never stale.
+  shareSummary?: string | null
   dateCreated: string
   lastModified: string
 }

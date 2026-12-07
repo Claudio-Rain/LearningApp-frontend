@@ -52,6 +52,13 @@ export async function createLearningItem(data: Omit<LearningItem, 'id' | 'syncSt
 }
 
 export async function editLearningItem(item: LearningItem) {
+  // A summary describes the content it was made from: new content drops it.
+  if (item.shareSummary && item.id) {
+    const before = await local.getLearningItem(item.id)
+    if (before && JSON.stringify(before.content) !== JSON.stringify(item.content)) {
+      item = { ...item, shareSummary: null }
+    }
+  }
   await local.updateLearningItem({ ...item, syncStatus: 'pending' })
   if (navigator.onLine) {
     await remote.setLearningItem(item)
