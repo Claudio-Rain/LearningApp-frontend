@@ -22,6 +22,7 @@ import TableCell from '@tiptap/extension-table-cell'
 import { MathExtensions } from '../tiptap/math'
 import { FunctionPlot } from '../tiptap/plot'
 import { Diagram } from '../tiptap/diagram'
+import { AudioClip } from '../tiptap/audioClip'
 import { RichFormatExtensions } from '../tiptap/richFormat'
 import { StepHeadings } from '../tiptap/stepHeadings'
 import { BlockDirection } from '../tiptap/blockDirection'
@@ -45,6 +46,7 @@ const editor = new Editor({
     ...MathExtensions,
     FunctionPlot,
     Diagram,
+    AudioClip,
     ...RichFormatExtensions,
     StepHeadings,
     BlockDirection,

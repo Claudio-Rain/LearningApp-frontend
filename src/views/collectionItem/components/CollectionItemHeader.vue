@@ -9,6 +9,8 @@
         <v-icon icon="mdi-play" size="16" />
         Study
       </button>
+      <!-- Listen (ListenButton), when the collection's cards have audio. -->
+      <slot name="listen" />
       <v-btn icon="mdi-plus" variant="text" size="small" title="New item" class="quiet-btn" @click="emit('add')" />
       <v-menu location="bottom end">
         <template #activator="{ props: menuProps }">
@@ -24,6 +26,13 @@
         </template>
         <v-list density="compact" min-width="220">
           <v-list-item prepend-icon="mdi-sync" title="Pull latest items" @click="emit('pull')" />
+          <v-list-item
+            v-if="canListen"
+            prepend-icon="mdi-download"
+            title="Download audio"
+            subtitle="Every card's audio in one mp3"
+            @click="emit('download-audio')"
+          />
           <v-list-item
             prepend-icon="mdi-history"
             :title="clearProgress || 'Start over'"
@@ -45,12 +54,14 @@ defineProps<{
   isClearing: boolean
   clearProgress: string
   canClear: boolean
+  canListen?: boolean
 }>()
 
 const emit = defineEmits<{
   pull: []
   add: []
   study: []
+  'download-audio': []
   'clear-history': []
 }>()
 </script>

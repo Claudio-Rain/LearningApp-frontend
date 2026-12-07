@@ -18,11 +18,23 @@
         :is-clearing="isClearing"
         :clear-progress="clearProgress"
         :can-clear="learningItems.length > 0"
+        :can-listen="audioItems.length > 0"
+        @download-audio="downloadAudio"
         @pull="pull"
         @add="handleAddLearningItem"
         @study="router.push({ name: 'study', params: { id: collectionId } })"
         @clear-history="clearStudyHistory"
-      />
+      >
+        <template v-if="audioItems.length" #listen>
+          <ListenButton
+            :id="collectionId"
+            ref="listenButton"
+            :items="audioItems"
+            :title="collection?.title ?? ''"
+            :on-current="item => { if (!narrow) selectItem(item) }"
+          />
+        </template>
+      </CollectionItemHeader>
 
       <LearningItemTable
         ref="itemTable"
@@ -30,7 +42,7 @@
         :groups="groups"
         :loading="loading"
         :selected-id="selectedItem?.id"
-        @select="selectItem"
+        @select="item => { selectItem(item); listenButton?.jumpTo(item) }"
         @delete="handleDeleteLearningItem"
         @reorder="collectionItems.reorderItem"
       />
@@ -94,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useItemNavigation } from './collectionItem/composables/useItemNavigation'
 import { SWIPE_IGNORE_LIST, useSwipeNav } from './study/composables/useSwipeNav'
 import { useRoute, useRouter } from 'vue-router'
@@ -105,6 +117,9 @@ import ShareItemButton from '@/shared/components/ShareItemButton.vue'
 import CollectionAssistant from '@/shared/components/CollectionAssistant.vue'
 import CollectionItemHeader from './collectionItem/components/CollectionItemHeader.vue'
 import LearningItemTable from './collectionItem/components/LearningItemTable.vue'
+import ListenButton from './collectionItem/components/ListenButton.vue'
+import { audioSrcOf, download, joinClips } from '@/utils/audioClip'
+import { player, stop as stopAudio } from '@/utils/audioPlayer'
 import { useCollectionItems } from './collectionItem/composables/useCollectionItems'
 import { useAssistantActions } from './collectionItem/composables/useAssistantActions'
 import { useStudyHistoryReset } from './collectionItem/composables/useStudyHistoryReset'
@@ -131,6 +146,14 @@ const { applyCreate, applyDelete, applyUpdate, applyLabels, applyMove, applyReor
 const { isClearing, progress: clearProgress, clear: clearStudyHistory } =
   useStudyHistoryReset(collection, learningItems)
 const { leftWidth, isDragging, startDrag } = useSplitPane()
+
+// Cards with a spoken version (audio.mjs); the headphones play them in a row.
+const audioItems = computed(() => learningItems.value.filter(i => audioSrcOf(i.content)))
+const listenButton = ref<InstanceType<typeof ListenButton> | null>(null)
+const downloadAudio = () => {
+  const name = (collection.value?.title ?? 'collection').replace(/[\\/:*?"<>|]+/g, '').trim()
+  download(joinClips(audioItems.value.map(i => audioSrcOf(i.content)!)), `${name}.mp3`)
+}
 
 // Below this the list and the editor don't both fit (the list alone is 520px).
 const { smAndDown: narrow } = useDisplay()
@@ -225,6 +248,10 @@ const swipeStyle = (offset: number) =>
   offset ? { transform: `translateX(${offset}px)`, transition: 'none' } : undefined
 
 onMounted(() => collectionItems.load(itemId))
+// Leaving the collection stops its Listen.
+onBeforeUnmount(() => {
+  if (player.queue?.id === collectionId) stopAudio()
+})
 </script>
 
 <style scoped>
