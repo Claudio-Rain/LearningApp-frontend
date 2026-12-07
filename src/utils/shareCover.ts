@@ -280,13 +280,10 @@ export async function makeCardImage(card: CardPicture): Promise<{ jpeg: Blob; pn
   ctx.moveTo(x, footer)
   ctx.lineTo(x + width, footer)
   ctx.stroke()
-  // A quiet invitation, then where the answer is.
+  // Below the line, only where the answer is.
   const link = card.url?.replace(/^https?:\/\//, '')
-  const after = textBlock(ctx, "Curious? That's how it starts.", {
-    x, top: footer + 30, width, size: 32, weight: 600, color: TEXT, maxLines: 1
-  })
   if (link) {
-    textBlock(ctx, `→ ${link}`, { x, top: after + 6, width, size: 26, weight: 500, color: ACCENT, maxLines: 1 })
+    textBlock(ctx, `→ ${link}`, { x, top: footer + 36, width, size: 28, weight: 500, color: ACCENT, maxLines: 1 })
   }
 
   const blob = (type: string, quality?: number) =>
