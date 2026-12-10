@@ -64,9 +64,26 @@
       <!-- One calm bar: how much of it you know well. The per-tier breakdown
            is in the tooltip; empty collections show nothing at all. -->
       <template #item.progress="{ item }">
-        <span v-if="compact && progressOf(item)?.total" class="progress-pct progress-pct--phone">
-          {{ progressOf(item)!.known }}%
-        </span>
+        <!-- Phone: a plain progress ring, green arc on a faint track. -->
+        <svg
+          v-if="compact && progressOf(item)?.total"
+          class="progress-ring"
+          viewBox="0 0 20 20"
+          role="img"
+          :aria-label="`${progressOf(item)!.known}% known`"
+        >
+          <title>{{ progressOf(item)!.known }}% known</title>
+          <circle class="progress-ring__track" cx="10" cy="10" r="8" />
+          <circle
+            v-if="progressOf(item)!.known > 0"
+            class="progress-ring__arc"
+            cx="10"
+            cy="10"
+            r="8"
+            pathLength="100"
+            :stroke-dasharray="`${progressOf(item)!.known} 100`"
+          />
+        </svg>
         <div v-else-if="progressOf(item)?.total" class="progress-cell" :title="progressOf(item)!.summary">
           <div class="progress-bar">
             <div class="progress-fill" :style="{ width: `${progressOf(item)!.known}%` }" />
@@ -178,6 +195,7 @@
             icon="mdi-dots-vertical"
             variant="text"
             size="small"
+            class="menu-btn"
             title="More"
             @click="(e: MouseEvent) => openMenuFrom(e.currentTarget as HTMLElement, item)"
           />
@@ -374,7 +392,7 @@ const headers = computed(() => {
   if (compact.value) {
     return [
       { title: 'Title', key: 'title', sortable: false },
-      { title: 'Progress', key: 'progress', sortable: false, align: 'end' as const, width: 44 },
+      { title: 'Progress', key: 'progress', sortable: false, align: 'end' as const, width: 30 },
       { title: '', key: 'actions', sortable: false, align: 'center' as const, width: 40 }
     ]
   }
@@ -424,7 +442,6 @@ const rowProgress = (row: CollectionRow) => {
 }
 const progressByRow = computed(() => new Map(rows.value.map(row => [row.id, rowProgress(row)])))
 const progressOf = (row: CollectionRow) => progressByRow.value.get(row.id)
-
 // --- Right-click menu --------------------------------------------------------
 
 const menu = reactive({
@@ -1076,10 +1093,36 @@ const rowProps = ({ item }: { item: CollectionRow }) => ({
   margin-top: 3px;
 }
 
-.progress-pct--phone {
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+/* Phone progress ring: faint track, green arc clockwise from the top. */
+.progress-ring {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  transform: rotate(-90deg);
+}
+
+.progress-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.progress-ring__track {
+  stroke: rgba(var(--v-theme-on-surface), 0.12);
+}
+
+.progress-ring__arc {
+  stroke: rgb(var(--v-theme-barGood));
+  stroke-linecap: round;
+}
+
+/* Phone row menu: same tap area, a lighter mark. */
+.menu-btn {
+  opacity: 0.4;
+}
+
+.menu-btn :deep(.v-icon) {
+  font-size: 18px;
 }
 
 .move-sheet {
