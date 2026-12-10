@@ -41,7 +41,8 @@
         :items="learningItems"
         :groups="groups"
         :loading="loading"
-        :selected-id="selectedItem?.id"
+        :selected-id="narrow ? undefined : selectedItem?.id"
+        :hide-delete="narrow"
         @select="item => { selectItem(item); listenButton?.jumpTo(item) }"
         @delete="handleDeleteLearningItem"
         @reorder="collectionItems.reorderItem"
@@ -70,6 +71,14 @@
         <!-- Swipe to change item; the bar only says where you are. -->
         <span v-if="position" class="detail-count">{{ position.index }}/{{ position.total }}</span>
         <ShareItemButton v-if="reading" icon :item="selectedItem" />
+        <!-- The list has no trash on a phone; deleting lives here, while editing. -->
+        <v-btn
+          v-if="!reading"
+          icon="mdi-delete-outline"
+          variant="text"
+          title="Delete"
+          @click="handleDeleteLearningItem(selectedItem)"
+        />
         <v-btn
           :icon="reading ? 'mdi-pencil-outline' : 'mdi-check'"
           variant="text"
@@ -181,7 +190,11 @@ const handleDeleteLearningItem = async (item: LearningItem) => {
   await confirmDelete({
     name: `"${item.title}"`,
     details: ['Its study progress'],
-    run: () => collectionItems.deleteItems([item.id!]),
+    run: async () => {
+      // Deleted from its own page on a phone: back to the list.
+      if (narrow.value && showDetail.value) closeDetail()
+      await collectionItems.deleteItems([item.id!])
+    },
   })
 }
 

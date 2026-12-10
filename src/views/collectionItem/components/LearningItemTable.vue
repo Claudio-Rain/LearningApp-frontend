@@ -97,11 +97,17 @@
           <span class="section-row__count">{{ sectionAt(index)!.count }}</span>
         </td>
       </tr>
-      <tr v-bind="rowProps({ item, index })" class="v-data-table__tr" @click="onRowClick(null, { item })">
+      <tr
+        v-bind="rowProps({ item, index })"
+        class="v-data-table__tr"
+        @click="onRowClick(null, { item })"
+        @pointerdown="armHold($event, item)"
+        @contextmenu="isTouchScreen && $event.preventDefault()"
+      >
         <td class="v-data-table__td v-data-table-column--align-center">
           <span class="row-number">{{ placeOf(item) }}</span>
           <span
-            v-if="canDrag"
+            v-if="canDrag && !isTouchScreen"
             class="drag-handle"
             title="Drag to reorder"
             @pointerdown="startDrag($event, item)"
@@ -126,7 +132,7 @@
             <MathText :text="item.title" />
           </v-tooltip>
         </td>
-        <td class="v-data-table__td v-data-table-column--align-center">
+        <td v-if="!hideDelete" class="v-data-table__td v-data-table-column--align-center">
           <v-btn
             icon="mdi-delete"
             size="x-small"
@@ -186,6 +192,8 @@ const props = defineProps<{
   groups?: { id: string; title: string }[]
   /** Still reading: placeholder rows instead of "No learning items yet". */
   loading?: boolean
+  /** Phone: no trash on the rows (delete is on the item's own page, while editing). */
+  hideDelete?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -195,12 +203,11 @@ const emit = defineEmits<{
   reorder: [id: string, toIndex: number]
 }>()
 
-const headers = [
-  // A touch screen shows the drag grip beside the number, so the column widens.
-  { title: '#', key: 'rowNumber', sortable: false, align: 'center' as const, width: isTouchScreen ? '76px' : '50px' },
+const headers = computed(() => [
+  { title: '#', key: 'rowNumber', sortable: false, align: 'center' as const, width: '50px' },
   { title: 'Title', key: 'title', sortable: true },
-  { title: '', key: 'actions', sortable: false, align: 'center' as const, width: '48px' },
-]
+  ...(props.hideDelete ? [] : [{ title: '', key: 'actions', sortable: false, align: 'center' as const, width: '48px' }]),
+])
 
 const sortBy = ref<{ key: string; order: 'asc' | 'desc' }[]>([])
 const sectioned = computed(() => (props.groups?.length ?? 0) > 1)
@@ -395,15 +402,11 @@ const onKeydown = (event: KeyboardEvent) => {
   stopDrag()
 }
 
-const startDrag = (event: PointerEvent, item: LearningItem) => {
-  if (event.button !== 0 || !item.id || dragId.value) return
-  // No text selection, no row click, no splitter or other drag starting.
-  event.preventDefault()
-  event.stopPropagation()
-  scroller = (event.currentTarget as HTMLElement).closest<HTMLElement>('.v-table__wrapper')
-  dragId.value = item.id
-  ghost.x = event.clientX
-  ghost.y = event.clientY
+const beginDrag = (from: HTMLElement, id: string, x: number, y: number) => {
+  scroller = from.closest<HTMLElement>('.v-table__wrapper')
+  dragId.value = id
+  ghost.x = x
+  ghost.y = y
   document.body.classList.add('item-table-dragging')
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerUp)
@@ -411,7 +414,62 @@ const startDrag = (event: PointerEvent, item: LearningItem) => {
   window.addEventListener('keydown', onKeydown, true)
 }
 
-onBeforeUnmount(stopDrag)
+const startDrag = (event: PointerEvent, item: LearningItem) => {
+  if (event.button !== 0 || !item.id || dragId.value) return
+  // No text selection, no row click, no splitter or other drag starting.
+  event.preventDefault()
+  event.stopPropagation()
+  beginDrag(event.currentTarget as HTMLElement, item.id, event.clientX, event.clientY)
+}
+
+// A touch screen has no grip: holding a row still for a moment picks it up.
+// Moving first is a scroll, so the hold is dropped.
+const HOLD_MS = 400
+const HOLD_SLOP = 8
+let hold: { timer: number; x: number; y: number } | null = null
+
+const cancelHold = () => {
+  if (!hold) return
+  clearTimeout(hold.timer)
+  hold = null
+  window.removeEventListener('pointermove', onHoldMove)
+  window.removeEventListener('pointerup', cancelHold)
+  window.removeEventListener('pointercancel', cancelHold)
+}
+
+const onHoldMove = (event: PointerEvent) => {
+  if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > HOLD_SLOP) cancelHold()
+}
+
+// While a row is carried, the finger moves it instead of scrolling the page.
+const blockScroll = (event: TouchEvent) => { if (dragId.value) event.preventDefault() }
+
+const armHold = (event: PointerEvent, item: LearningItem) => {
+  if (!isTouchScreen || !canDrag.value || !item.id || dragId.value) return
+  cancelHold()
+  const row = event.currentTarget as HTMLElement
+  const id = item.id
+  hold = {
+    x: event.clientX,
+    y: event.clientY,
+    timer: window.setTimeout(() => {
+      const { x, y } = hold!
+      cancelHold()
+      navigator.vibrate?.(10)
+      beginDrag(row, id, x, y)
+    }, HOLD_MS),
+  }
+  window.addEventListener('pointermove', onHoldMove)
+  window.addEventListener('pointerup', cancelHold)
+  window.addEventListener('pointercancel', cancelHold)
+}
+
+onMounted(() => window.addEventListener('touchmove', blockScroll, { passive: false }))
+onBeforeUnmount(() => {
+  cancelHold()
+  stopDrag()
+  window.removeEventListener('touchmove', blockScroll)
+})
 
 const rowProps = ({ item, index }: { item: LearningItem; index: number }) => ({
   'data-index': index,
@@ -603,26 +661,17 @@ const onRowClick = (_event: unknown, { item }: { item: LearningItem }) => {
   touch-action: none;
 }
 
-/* A touch screen has no hover to reveal the grip, so it shows on every row,
-   beside the number. */
+/* A touch screen has no grip: holding a row picks it up, so a hold mustn't
+   select text or open the browser's own menu. */
 @media (hover: none) {
-  .item-table--reorderable .drag-handle {
-    display: inline-flex;
-    margin-left: 2px;
-    vertical-align: middle;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-  }
-
   .item-table--reorderable :deep(tr:hover) .row-number {
     display: inline;
   }
 
-  /* Number and grip on one line. */
-  .item-table :deep(tbody td:first-child) {
-    white-space: nowrap;
+  .item-table--reorderable :deep(tbody tr) {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
 }
 
