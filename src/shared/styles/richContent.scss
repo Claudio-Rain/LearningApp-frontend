@@ -367,3 +367,13 @@ $latex-colors: (
     }
   }
 }
+
+// Pictures only for Study (e.g. a blank keyboard on a "How do you write…?" front, to
+// type on in your head): the image's alt starts with "study only". Hidden in the list
+// and the editor, shown on the flashcard, like the draw pad.
+img[alt^='study only'] {
+  display: none;
+}
+.flashcard img[alt^='study only'] {
+  display: block;
+}

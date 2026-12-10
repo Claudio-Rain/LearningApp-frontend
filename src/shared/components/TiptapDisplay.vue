@@ -79,6 +79,13 @@ onBeforeUnmount(() => editor.destroy())
     img {
       max-width: 100%;
       height: auto;
+      vertical-align: top;
+    }
+
+    // Two pictures in a row (keyboard + its memory trick) sit side by side when
+    // they fit, and stack on narrow screens.
+    img + img {
+      margin-left: 12px;
     }
 
     table {
