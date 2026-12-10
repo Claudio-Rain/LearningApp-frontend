@@ -28,6 +28,11 @@
     </div>
     </Transition>
 
+    <!-- Cards marked with a drawPad (Persian short words) get a pad under the
+         card to write the answer by hand. It stays once the card is turned, to
+         compare; keyed by card, so the next one starts blank. -->
+    <DrawPad v-if="hasPad" :key="item.id" class="study-pad" />
+
     <!-- Always laid out, only hidden on the question: when it came and went,
          the card above changed height and its centred question jumped. -->
     <div class="ratings" :class="{ 'ratings--hidden': !flipped }" :inert="!flipped">
@@ -65,10 +70,12 @@
 <script setup lang="ts">
 import TiptapDisplay from '@/shared/components/TiptapDisplay.vue'
 import MathText from '@/shared/components/MathText.vue'
+import DrawPad from '@/shared/components/DrawPad.vue'
+import { computed } from 'vue'
 import { EASE, RATING_BUTTONS } from '../ratings'
 import type { StudyItem } from '../types'
 
-defineProps<{
+const props = defineProps<{
   item: StudyItem
   flipped: boolean
   /** Fade between sides and cards (presentation mode); otherwise switch instantly. */
@@ -90,6 +97,8 @@ const onHover = (e: PointerEvent, over: boolean) => {
 }
 
 const EMPTY_DOC = { type: 'doc', content: [] }
+
+const hasPad = computed(() => !!props.item.content?.content?.some(n => n.type === 'drawPad'))
 </script>
 
 <style scoped>
@@ -109,7 +118,8 @@ const EMPTY_DOC = { type: 'doc', content: [] }
 }
 
 .rating-buttons,
-.jump-row {
+.jump-row,
+.study-pad {
   width: calc(100% - 2 * var(--side-gap));
   max-width: var(--content-max);
 }
