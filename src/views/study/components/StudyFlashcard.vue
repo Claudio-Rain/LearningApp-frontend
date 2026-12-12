@@ -34,8 +34,14 @@
     <DrawPad v-if="hasPad" :key="item.id" class="study-pad" />
 
     <!-- Always laid out, only hidden on the question: when it came and went,
-         the card above changed height and its centred question jumped. -->
-    <div class="ratings" :class="{ 'ratings--hidden': !flipped }" :inert="!flipped">
+         the card above changed height and its centred question jumped. Under a
+         pad they take no room until the card is turned: the pad already squeezes
+         the question, and an empty slot under it cut the question's picture off. -->
+    <div
+      class="ratings"
+      :class="{ 'ratings--hidden': !flipped, 'ratings--collapsed': hasPad && !flipped }"
+      :inert="!flipped"
+    >
 
       <div class="rating-buttons" @pointermove="onHover($event, true)" @pointerleave="onHover($event, false)">
         <v-btn
@@ -209,6 +215,10 @@ const hasPad = computed(() => !!props.item.content?.content?.some(n => n.type ==
 .ratings--hidden {
   opacity: 0;
   visibility: hidden;
+}
+
+.ratings--collapsed {
+  display: none;
 }
 
 /* Presenting, they fade in after the answer and out quickly. */

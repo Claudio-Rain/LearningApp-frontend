@@ -2,8 +2,9 @@
   <!-- A pad under the Study card to write the answer by hand: a dot-grid sheet (reads as
        somewhere to draw), a hint that fades on the first stroke. Strokes live only in
        memory; keyed by card, so the next one starts blank. touch-action: none
-       keeps the finger from scrolling the page while writing. -->
-  <div class="dpad" @click.stop>
+       keeps the finger from scrolling the page while writing, and data-no-swipe keeps
+       a sideways stroke from dragging the card toward the next one. -->
+  <div class="dpad" data-no-swipe @click.stop>
     <canvas
       ref="canvas"
       class="dpad__canvas"
