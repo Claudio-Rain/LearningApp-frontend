@@ -14,7 +14,7 @@ import { ref, defineAsyncComponent, onUnmounted } from 'vue'
 
 // Pulled in on demand: CodeMirror and its language packs are the heaviest
 // thing on this screen and most sessions never open the scratchpad.
-const CodeScratchpad = defineAsyncComponent(() => import('@/shared/components/CodeScratchpad.vue'))
+const CodeScratchpad = defineAsyncComponent(() => import('@/views/study/components/CodeScratchpad.vue'))
 
 const emit = defineEmits<{ close: [] }>()
 

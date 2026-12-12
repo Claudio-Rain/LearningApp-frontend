@@ -4,7 +4,7 @@
 // and the collection's Listen bar plays them all in a row.
 
 import { Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
-import AudioClipNode from '../components/AudioClipNode.vue'
+import AudioClipNode from './views/AudioClipNode.vue'
 
 export const AudioClip = Node.create({
   name: 'audioClip',

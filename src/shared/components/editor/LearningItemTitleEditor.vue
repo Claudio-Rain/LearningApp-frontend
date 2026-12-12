@@ -38,8 +38,8 @@ import Image from '@tiptap/extension-image'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { lowlight } from '@/utils/lowlight'
 import CodeBlock from './CodeBlock.vue'
-import { MathExtensions } from '../tiptap/math'
-import { ColorHighlight, Tone } from '../tiptap/richFormat'
+import { MathExtensions } from '../../tiptap/math'
+import { ColorHighlight, Tone } from '../../tiptap/richFormat'
 
 
 const props = defineProps<{ value: JSONContent; readonly?: boolean }>()

@@ -6,7 +6,7 @@
 // it. In markdown it's a ```mermaid fenced block, the form Claude writes.
 
 import { Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
-import DiagramNode from '../components/DiagramNode.vue'
+import DiagramNode from './views/DiagramNode.vue'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {

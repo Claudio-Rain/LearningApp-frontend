@@ -298,12 +298,12 @@ import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import type Anthropic from '@anthropic-ai/sdk'
-import type { Collection, ItemLabelPatch, LearningItem } from '../../database/types'
-import { getApiKey, setApiKey } from '../../utils/claude'
-import { ITEM_LABEL_DEFS, ITEM_LABEL_KINDS, labelMeta, labelText } from '../../utils/itemLabels'
-import { titlePreviewFromMarkdown } from '../../utils/itemTitle'
-import MathText from './MathText.vue'
-import { CACHE_TTL_MS, type Effort } from '../../utils/assistantLoop'
+import type { Collection, ItemLabelPatch, LearningItem } from '../../../database/types'
+import { getApiKey, setApiKey } from '../../../utils/claude'
+import { ITEM_LABEL_DEFS, ITEM_LABEL_KINDS, labelMeta, labelText } from '../../../utils/itemLabels'
+import { titlePreviewFromMarkdown } from '../../../utils/itemTitle'
+import MathText from '../../../shared/components/MathText.vue'
+import { CACHE_TTL_MS, type Effort } from '../../../utils/assistantLoop'
 import {
   runAssistantTurn,
   renderOpenCard,
@@ -317,7 +317,7 @@ import {
   type MoveProposalItem,
   type MoveTarget,
   type CollectionRef,
-} from '../../utils/collectionAssistant'
+} from '../../../utils/collectionAssistant'
 
 const props = defineProps<{
   collection: Collection
@@ -700,4 +700,4 @@ const clearChat = () => {
 }
 </script>
 
-<style scoped src="./assistantChat.css"></style>
+<style scoped src="../../../shared/styles/assistantChat.css"></style>

@@ -9,7 +9,7 @@
 //   $$ + space      -> empty display formula, opened for editing
 
 import { InputRule, Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
-import MathNode from '../components/MathNode.vue'
+import MathNode from './views/MathNode.vue'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {

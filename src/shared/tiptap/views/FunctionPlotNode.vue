@@ -286,8 +286,8 @@ import {
   type PlotSpec,
 } from '@/utils/plotSpec'
 import { useTheme } from 'vuetify'
-import { COLORS, buildPlot, fillValues, richTextHtml, scopeFor, setPlotColors } from '../tiptap/plotDraw'
-import { DEFAULT_VIEW, buildScene3D, fitFrame, type Frame, type Shape, type View } from '../tiptap/plot3d'
+import { COLORS, buildPlot, fillValues, richTextHtml, scopeFor, setPlotColors } from '../plotDraw'
+import { DEFAULT_VIEW, buildScene3D, fitFrame, type Frame, type Shape, type View } from '../plot3d'
 
 const props = defineProps(nodeViewProps)
 
@@ -753,7 +753,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss">
-@use '../styles/range' as *;
+@use '../../styles/range' as *;
 
 .fplot {
   margin: 1rem 0;

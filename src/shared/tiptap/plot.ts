@@ -8,7 +8,7 @@
 // FunctionPlotNode.vue draws and edits it.
 
 import { Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
-import FunctionPlotNode from '../components/FunctionPlotNode.vue'
+import FunctionPlotNode from './views/FunctionPlotNode.vue'
 import {
   plotSpecToText,
   type PlotArc,

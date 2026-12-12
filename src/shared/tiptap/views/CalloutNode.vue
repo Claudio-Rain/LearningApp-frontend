@@ -59,7 +59,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { NodeViewContent, NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
-import MathText from './MathText.vue'
+import MathText from '../../components/MathText.vue'
 import { CALLOUTS, CALLOUT_VARIANTS, isCalloutVariant } from '@/utils/richFormat'
 
 const props = defineProps(nodeViewProps)

@@ -399,7 +399,7 @@ const clearChat = () => {
 }
 </script>
 
-<style scoped src="@/shared/components/assistantChat.css"></style>
+<style scoped src="@/shared/styles/assistantChat.css"></style>
 
 <style scoped>
 /* The split is the thing being approved, so it gets its own layout rather than

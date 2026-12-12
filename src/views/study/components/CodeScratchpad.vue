@@ -70,7 +70,7 @@ import { csharp, java, cpp } from '@codemirror/legacy-modes/mode/clike'
 import { go } from '@codemirror/legacy-modes/mode/go'
 import { rust } from '@codemirror/legacy-modes/mode/rust'
 import { shell } from '@codemirror/legacy-modes/mode/shell'
-import TiptapDisplay from './TiptapDisplay.vue'
+import TiptapDisplay from '../../../shared/components/TiptapDisplay.vue'
 import { markdownToTiptap } from '@/utils/markdown'
 import { streamCodeReview } from '@/utils/claude'
 import {

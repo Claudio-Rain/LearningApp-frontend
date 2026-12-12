@@ -4,7 +4,7 @@
 // short words to learn to write). DrawPad.vue is the canvas.
 
 import { Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
-import DrawPadNode from '../components/DrawPadNode.vue'
+import DrawPadNode from './views/DrawPadNode.vue'
 
 export const DrawPad = Node.create({
   name: 'drawPad',

@@ -1,6 +1,6 @@
 import Image from '@tiptap/extension-image'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
-import ResizableImageView from '../components/ResizableImageView.vue'
+import ResizableImageView from './views/ResizableImageView.vue'
 
 /**
  * An image whose width can be set: dragged by a handle on its right edge, or

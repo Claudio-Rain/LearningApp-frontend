@@ -283,4 +283,4 @@ const clearChat = () => {
 }
 </script>
 
-<style scoped src="@/shared/components/assistantChat.css"></style>
+<style scoped src="@/shared/styles/assistantChat.css"></style>

@@ -4,7 +4,7 @@
 
 import { Mark, Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
 import Highlight from '@tiptap/extension-highlight'
-import CalloutNode from '../components/CalloutNode.vue'
+import CalloutNode from './views/CalloutNode.vue'
 import { isCalloutVariant, isHighlightColor, isTextColor, type CalloutVariant } from '@/utils/richFormat'
 
 declare module '@tiptap/core' {

@@ -168,7 +168,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
 </script>
 
 <style scoped lang="scss">
-@use '../styles/range' as *;
+@use '../../styles/range' as *;
 
 .asvg {
   position: relative;

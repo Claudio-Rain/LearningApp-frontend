@@ -70,7 +70,7 @@
 <script setup lang="ts">
 import TiptapDisplay from '@/shared/components/TiptapDisplay.vue'
 import MathText from '@/shared/components/MathText.vue'
-import DrawPad from '@/shared/components/DrawPad.vue'
+import DrawPad from '@/views/study/components/DrawPad.vue'
 import { computed } from 'vue'
 import { EASE, RATING_BUTTONS } from '../ratings'
 import type { StudyItem } from '../types'

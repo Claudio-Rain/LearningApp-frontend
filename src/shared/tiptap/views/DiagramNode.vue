@@ -52,7 +52,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { useTheme } from 'vuetify'
-import { diagramThemeVariables } from '../tiptap/diagramTheme'
+import { diagramThemeVariables } from '../diagramTheme'
 
 const props = defineProps(nodeViewProps)
 const theme = useTheme()
