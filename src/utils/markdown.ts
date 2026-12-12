@@ -127,47 +127,46 @@ const textNode = (text: string, marks: JSONContent['marks']): JSONContent | null
 const withMark = (marks: JSONContent['marks'], mark: string | MarkJSON): JSONContent['marks'] =>
   [...(marks ?? []), typeof mark === 'string' ? { type: mark } : mark]
 
-// Inline tokens -> array of text/hardBreak nodes carrying the active marks.
-const inlineTokens = (tokens: Token[] = [], marks: JSONContent['marks'] = []): JSONContent[] => {
-  const out: JSONContent[] = []
-  for (const t of tokens) {
-    switch (t.type) {
-      case 'text': {
-        const sub = (t as Tokens.Text).tokens
-        if (sub && sub.length) out.push(...inlineTokens(sub, marks))
-        else { const n = textNode(decodeEntities((t as Tokens.Text).text), marks); if (n) out.push(n) }
-        break
-      }
-      case 'escape': { const n = textNode((t as Tokens.Escape).text, marks); if (n) out.push(n); break }
-      case 'strong': out.push(...inlineTokens((t as Tokens.Strong).tokens, withMark(marks, 'bold'))); break
-      case 'em': out.push(...inlineTokens((t as Tokens.Em).tokens, withMark(marks, 'italic'))); break
-      case 'del': out.push(...inlineTokens((t as Tokens.Del).tokens, withMark(marks, 'strike'))); break
-      case 'codespan': { const n = textNode(decodeEntities((t as Tokens.Codespan).text), withMark(marks, 'code')); if (n) out.push(n); break }
-      case 'br': out.push({ type: 'hardBreak' }); break
-      case 'link': out.push(...inlineTokens((t as Tokens.Link).tokens, marks)); break
-      case 'image': { const n = textNode((t as Tokens.Image).text || '', marks); if (n) out.push(n); break }
-      case 'html': break
-      case 'inlineMath': {
-        // Carries the surrounding marks, so a formula inside ==…== or a
-        // coloured span is highlighted or coloured with the words around it.
-        const { text } = t as MathToken
-        if (text) out.push({ type: 'mathInline', attrs: { latex: text }, ...(marks.length && { marks }) })
-        break
-      }
-      case 'styled': {
-        const { tokens: inner, mark } = t as StyledToken
-        out.push(...inlineTokens(inner, mark ? withMark(marks, mark) : marks))
-        break
-      }
-      default: {
-        const anyTok = t as { tokens?: Token[]; text?: string }
-        if (anyTok.tokens) out.push(...inlineTokens(anyTok.tokens, marks))
-        else if (anyTok.text) { const n = textNode(decodeEntities(anyTok.text), marks); if (n) out.push(n) }
-      }
+const textNodes = (text: string, marks: JSONContent['marks']): JSONContent[] => {
+  const node = textNode(text, marks)
+  return node ? [node] : []
+}
+
+// Tokens that only wrap their inner text in a mark.
+const WRAPPING_MARKS: Record<string, string> = { strong: 'bold', em: 'italic', del: 'strike' }
+
+// One inline token -> its text/hardBreak nodes, carrying the active marks.
+const inlineToken = (t: Token, marks: JSONContent['marks'] = []): JSONContent[] => {
+  const wrapping = WRAPPING_MARKS[t.type]
+  if (wrapping) return inlineTokens((t as Tokens.Strong).tokens, withMark(marks, wrapping))
+  switch (t.type) {
+    case 'escape': return textNodes((t as Tokens.Escape).text, marks)
+    case 'codespan': return textNodes(decodeEntities((t as Tokens.Codespan).text), withMark(marks, 'code'))
+    case 'br': return [{ type: 'hardBreak' }]
+    case 'link': return inlineTokens((t as Tokens.Link).tokens, marks)
+    case 'image': return textNodes((t as Tokens.Image).text || '', marks)
+    case 'html': return []
+    case 'inlineMath': {
+      // Carries the surrounding marks, so a formula inside ==…== or a
+      // coloured span is highlighted or coloured with the words around it.
+      const { text } = t as MathToken
+      return text ? [{ type: 'mathInline', attrs: { latex: text }, ...(marks.length && { marks }) }] : []
+    }
+    case 'styled': {
+      const { tokens: inner, mark } = t as StyledToken
+      return inlineTokens(inner, mark ? withMark(marks, mark) : marks)
+    }
+    // 'text', and any other token: its inner tokens if it has some, else its text.
+    default: {
+      const { tokens, text } = t as { tokens?: Token[]; text?: string }
+      return tokens?.length ? inlineTokens(tokens, marks) : textNodes(decodeEntities(text ?? ''), marks)
     }
   }
-  return out
 }
+
+// Inline tokens -> array of text/hardBreak nodes carrying the active marks.
+const inlineTokens = (tokens: Token[] = [], marks: JSONContent['marks'] = []): JSONContent[] =>
+  tokens.flatMap(t => inlineToken(t, marks))
 
 const paragraph = (tokens: Token[] = []): JSONContent => ({ type: 'paragraph', content: inlineTokens(tokens) })
 
@@ -198,99 +197,76 @@ const blockquoteNode = (bq: Tokens.Blockquote): JSONContent => {
   }
 }
 
-// Block tokens -> array of block nodes. 'text' tokens become paragraphs so this
-// also handles tight list-item content.
-const blockTokens = (tokens: Token[] = []): JSONContent[] => {
-  const out: JSONContent[] = []
-  for (const t of tokens) {
-    switch (t.type) {
-      case 'space': break
-      case 'heading':
-        out.push({ type: 'heading', attrs: { level: (t as Tokens.Heading).depth }, content: inlineTokens((t as Tokens.Heading).tokens) })
-        break
-      case 'paragraph': {
-        // A paragraph that is only images (![alt](src), on one or more lines)
-        // becomes image nodes; the viewer and editor draw them as pictures.
-        const inner = (t as Tokens.Paragraph).tokens ?? []
-        const images = inner.filter((x): x is Tokens.Image => x.type === 'image')
-        const onlyImages = images.length > 0 &&
-          inner.every(x => x.type === 'image' || (x.type === 'text' && !x.raw.trim()) || x.type === 'br')
-        if (onlyImages) {
-          for (const img of images)
-            out.push({ type: 'image', attrs: { src: img.href, alt: img.text || null, title: img.title || null } })
-        } else {
-          out.push(paragraph(inner))
-        }
-        break
-      }
-      case 'text': {
-        const tt = t as Tokens.Text
-        out.push(paragraph(tt.tokens ?? [{ type: 'text', raw: tt.text, text: tt.text } as Token]))
-        break
-      }
-      case 'code': {
-        const code = t as Tokens.Code
-        // ```plot blocks become interactive plots; one that doesn't parse stays
-        // visible as code so the content isn't lost.
-        const lang = code.lang?.trim().toLowerCase()
-        const plot = lang === 'plot' ? parsePlotSpec(code.text) : null
-        if (plot) {
-          out.push({ type: 'functionPlot', attrs: { ...plot } })
-          break
-        }
-        // ```mermaid blocks become drawn diagrams (syntax is checked when drawn).
-        if (lang === 'mermaid' && code.text.trim()) {
-          out.push({ type: 'diagram', attrs: { source: code.text.trim() } })
-          break
-        }
-        out.push({
-          type: 'codeBlock',
-          attrs: { language: code.lang || null },
-          content: code.text ? [{ type: 'text', text: code.text }] : [],
-        })
-        break
-      }
-      case 'blockquote':
-        out.push(blockquoteNode(t as Tokens.Blockquote))
-        break
-      case 'list': {
-        const list = t as Tokens.List
-        out.push({
-          type: list.ordered ? 'orderedList' : 'bulletList',
-          ...(list.ordered && list.start !== 1 ? { attrs: { start: list.start } } : {}),
-          content: list.items.map((item) => {
-            const content = blockTokens(item.tokens)
-            return { type: 'listItem', content: content.length ? content : [{ type: 'paragraph' }] }
-          }),
-        })
-        break
-      }
-      case 'table': {
-        const table = t as Tokens.Table
-        const headerRow: JSONContent = { type: 'tableRow', content: table.header.map((c) => tableCell(c, true)) }
-        const bodyRows: JSONContent[] = table.rows.map((row) => ({
-          type: 'tableRow',
-          content: row.map((c) => tableCell(c, false)),
-        }))
-        out.push({ type: 'table', content: [headerRow, ...bodyRows] })
-        break
-      }
-      case 'hr':
-        out.push({ type: 'horizontalRule' })
-        break
-      case 'blockMath': {
-        const { text } = t as MathToken
-        if (text) out.push({ type: 'mathBlock', attrs: { latex: text } })
-        break
-      }
-      case 'html':
-        break
-      default:
-        break
-    }
-  }
-  return out
+// A paragraph that is only images (![alt](src), on one or more lines)
+// becomes image nodes; the viewer and editor draw them as pictures.
+const paragraphNodes = (inner: Token[] = []): JSONContent[] => {
+  const images = inner.filter((x): x is Tokens.Image => x.type === 'image')
+  const onlyImages = images.length > 0 &&
+    inner.every(x => x.type === 'image' || (x.type === 'text' && !x.raw.trim()) || x.type === 'br')
+  if (!onlyImages) return [paragraph(inner)]
+  return images.map(img => ({ type: 'image', attrs: { src: img.href, alt: img.text || null, title: img.title || null } }))
 }
+
+const codeNode = (code: Tokens.Code): JSONContent => {
+  // ```plot blocks become interactive plots; one that doesn't parse stays
+  // visible as code so the content isn't lost.
+  const lang = code.lang?.trim().toLowerCase()
+  const plot = lang === 'plot' ? parsePlotSpec(code.text) : null
+  if (plot) return { type: 'functionPlot', attrs: { ...plot } }
+  // ```mermaid blocks become drawn diagrams (syntax is checked when drawn).
+  if (lang === 'mermaid' && code.text.trim()) return { type: 'diagram', attrs: { source: code.text.trim() } }
+  return {
+    type: 'codeBlock',
+    attrs: { language: code.lang || null },
+    content: code.text ? [{ type: 'text', text: code.text }] : [],
+  }
+}
+
+const listNode = (list: Tokens.List): JSONContent => ({
+  type: list.ordered ? 'orderedList' : 'bulletList',
+  ...(list.ordered && list.start !== 1 ? { attrs: { start: list.start } } : {}),
+  content: list.items.map((item) => {
+    const content = blockTokens(item.tokens)
+    return { type: 'listItem', content: content.length ? content : [{ type: 'paragraph' }] }
+  }),
+})
+
+const tableNode = (table: Tokens.Table): JSONContent => {
+  const headerRow: JSONContent = { type: 'tableRow', content: table.header.map((c) => tableCell(c, true)) }
+  const bodyRows: JSONContent[] = table.rows.map((row) => ({
+    type: 'tableRow',
+    content: row.map((c) => tableCell(c, false)),
+  }))
+  return { type: 'table', content: [headerRow, ...bodyRows] }
+}
+
+// One block token -> its block nodes. A 'text' token becomes a paragraph, so
+// this also handles tight list-item content.
+const blockToken = (t: Token): JSONContent[] => {
+  switch (t.type) {
+    case 'heading':
+      return [{ type: 'heading', attrs: { level: (t as Tokens.Heading).depth }, content: inlineTokens((t as Tokens.Heading).tokens) }]
+    case 'paragraph': return paragraphNodes((t as Tokens.Paragraph).tokens)
+    case 'text': {
+      const tt = t as Tokens.Text
+      return [paragraph(tt.tokens ?? [{ type: 'text', raw: tt.text, text: tt.text } as Token])]
+    }
+    case 'code': return [codeNode(t as Tokens.Code)]
+    case 'blockquote': return [blockquoteNode(t as Tokens.Blockquote)]
+    case 'list': return [listNode(t as Tokens.List)]
+    case 'table': return [tableNode(t as Tokens.Table)]
+    case 'hr': return [{ type: 'horizontalRule' }]
+    case 'blockMath': {
+      const { text } = t as MathToken
+      return text ? [{ type: 'mathBlock', attrs: { latex: text } }] : []
+    }
+    // 'space', 'html' and anything unknown add nothing.
+    default: return []
+  }
+}
+
+// Block tokens -> array of block nodes.
+const blockTokens = (tokens: Token[] = []): JSONContent[] => tokens.flatMap(blockToken)
 
 export const markdownToTiptap = (markdown: string): JSONContent => {
   const tokens = markdownLexer.lexer(markdown)

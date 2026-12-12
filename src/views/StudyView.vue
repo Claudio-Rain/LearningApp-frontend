@@ -2,6 +2,7 @@
   <div class="flashcard-study">
     <div class="study-header">
       <StudyHeader
+        v-model:present-pace="presentation.pace.value"
         :current-index="currentIndex"
         :total="studyQueue.length"
         :strength="strengthTier(currentStrengthScore)"
@@ -14,7 +15,6 @@
         :present-ring-key="presentation.ringKey.value"
         :present-ring-offset="presentation.ringOffset.value"
         :present-held="presenting && presentation.held.value"
-        v-model:present-pace="presentation.pace.value"
         @toggle-present="togglePresent"
         @prev="prev"
         @next="next"
