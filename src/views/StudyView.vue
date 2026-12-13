@@ -40,17 +40,6 @@
         :queue-count="summary.newCount + summary.revisedCount"
         :tier-counts="summary.tierCounts"
       />
-      <!-- Only once everything in the deck is learned: then the excluded cards
-           are worth offering, not before. -->
-      <div v-if="showExcludedNotice" class="excluded-notice">
-        <v-icon size="18">mdi-cards-outline</v-icon>
-        <span>
-          {{ studyQueue.length ? "You've learned every card here." : 'Nothing left to study here.' }}
-          <strong>{{ excludedHere.length }} more {{ excludedHere.length === 1 ? 'card is' : 'cards are' }} excluded</strong>
-          — study {{ excludedHere.length === 1 ? 'it' : 'them' }} too?
-        </span>
-        <v-btn size="small" variant="flat" color="primary" :loading="including" @click="includeExcluded">Add them</v-btn>
-      </div>
     </div>
 
     <AddQuestionsDialog
@@ -187,23 +176,6 @@ const codeAside = ref<InstanceType<typeof StudyCodeAside> | null>(null)
 const toast = ref({ show: false, message: '', error: false })
 const notify = (message: string, error = false) => {
   toast.value = { show: true, message, error }
-}
-
-const { excludedHere, allLearned } = session
-const including = ref(false)
-const showExcludedNotice = computed(() =>
-  !loading.value && !presenting.value && !editing.value && excludedHere.value.length > 0 && allLearned.value)
-const includeExcluded = async () => {
-  including.value = true
-  try {
-    const count = await session.includeExcluded()
-    notify(`${count} ${count === 1 ? 'card' : 'cards'} added to this deck's study`)
-  } catch (error) {
-    console.error('Failed to include excluded cards:', error)
-    notify("Couldn't add the excluded cards", true)
-  } finally {
-    including.value = false
-  }
 }
 
 const toggleChat = async () => {
@@ -502,21 +474,6 @@ onMounted(async () => {
 
 .study-container.with-code .flashcard-wrapper {
   margin: 0 auto;
-}
-
-.excluded-notice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: rgba(var(--v-theme-primary), 0.12);
-  color: rgb(var(--v-theme-on-surface));
-  font-size: 0.875rem;
-}
-
-.excluded-notice span {
-  flex: 1;
 }
 
 .empty-state {

@@ -15,7 +15,6 @@ import {
 import type { Collection, LearningItem, CardProgress } from '@/database/types'
 import { useExcludedItems } from '@/shared/composables/useExcludedItems'
 import { withSubCollections } from '@/utils/subCollections'
-import { isAtLeastTier } from '@/utils/strength'
 import { buildStudyQueue, isNewProgress, mergeCollectionItems, summarizeProgress } from '../queue'
 import type { StudyItem } from '../types'
 
@@ -28,15 +27,12 @@ import type { StudyItem } from '../types'
  */
 export function useStudySession(collectionIds: Ref<string[]>) {
   const router = useRouter()
-  const { excludedItemIds, includeMany } = useExcludedItems()
+  const { excludedItemIds } = useExcludedItems()
 
   const collections = ref<Collection[]>([])
   // The chosen collections plus their sub-collections — what the queue draws from.
   const studiedIds = ref<Set<string>>(new Set())
   const learningItems = ref<LearningItem[]>([])
-  // Every card in the studied collections, excluded ones included: what the
-  // "more cards here" notice counts from.
-  const scopeItems = ref<LearningItem[]>([])
   const cardProgressMap = ref<Map<string, CardProgress>>(new Map())
   const studyQueue = ref<StudyItem[]>([])
   const currentIndex = ref(0)
@@ -57,11 +53,6 @@ export function useStudySession(collectionIds: Ref<string[]>) {
   })
   const summary = computed(() => summarizeProgress(learningItems.value, cardProgressMap.value))
 
-  /** Cards in these collections that are excluded from study. */
-  const excludedHere = computed(() => scopeItems.value.filter(i => i.id && excludedItemIds.value.has(i.id)))
-  /** Every card in the session is at least "good" (true too when none are left). */
-  const allLearned = computed(() =>
-    learningItems.value.every(i => isAtLeastTier(cardProgressMap.value.get(i.id!)?.strength_score, 'good')))
 
   const loadData = async () => {
     if (!collectionIds.value.length) {
@@ -79,7 +70,6 @@ export function useStudySession(collectionIds: Ref<string[]>) {
 
     studiedIds.value = withSubCollections(collectionIds.value, allCollections)
     const items = (await getAllLearningItems()).filter(i => studiedIds.value.has(i.collectionId))
-    scopeItems.value = items
     learningItems.value = mergeCollectionItems([items], excludedItemIds.value)
 
     const progressMap = new Map<string, CardProgress>()
@@ -105,7 +95,6 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     const allCollections = await getCollections()
     studiedIds.value = withSubCollections(collectionIds.value, allCollections)
     const items = (await getAllLearningItems()).filter(i => studiedIds.value.has(i.collectionId))
-    scopeItems.value = items
     const fresh = mergeCollectionItems([items], excludedItemIds.value)
 
     const progressMap = new Map<string, CardProgress>()
@@ -124,13 +113,6 @@ export function useStudySession(collectionIds: Ref<string[]>) {
 
     learningItems.value = fresh
     cardProgressMap.value = progressMap
-  }
-
-  /** Bring this deck's excluded cards back into study, at the end of the queue. */
-  const includeExcluded = async (): Promise<number> => {
-    const count = await includeMany(excludedHere.value.map(i => i.id!))
-    await refresh()
-    return count
   }
 
   /** Reload from the store and start over at the first card. */
@@ -244,9 +226,6 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     currentStrengthScore,
     currentAttempts,
     summary,
-    excludedHere,
-    allLearned,
-    includeExcluded,
     loadData,
     refresh,
     restart,
