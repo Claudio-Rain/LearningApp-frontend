@@ -103,6 +103,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { markAppReady } from '@/shared/appReady'
 import { IDLE_PRESENT_EVENT, IDLE_PRESENT_QUERY, rememberLastStudy, takeIdleReturn } from '@/shared/composables/useIdlePresentation'
 import { fromCode } from '@/router/shortIds'
 import type { JSONContent } from '@tiptap/vue-3'
@@ -451,6 +452,8 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  await nextTick()
+  markAppReady()
   // Opened by the idle timer: start presenting, and drop the flag from the URL.
   if (route.query[IDLE_PRESENT_QUERY]) {
     startIdlePresenting()

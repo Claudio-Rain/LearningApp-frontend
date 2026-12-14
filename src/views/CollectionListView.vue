@@ -90,7 +90,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
+import { markAppReady } from '@/shared/appReady'
 import { useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollection'
@@ -228,6 +229,8 @@ onMounted(async () => {
   } finally {
     ready.value = true
   }
+  await nextTick()
+  markAppReady()
   syncIfStale().catch(err => console.error('Background sync failed:', err))
 })
 

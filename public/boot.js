@@ -12,6 +12,11 @@
     var root = document.documentElement
     root.style.background = color
     root.style.colorScheme = dark ? 'dark' : 'light'
+    // The screen's own size, so the loading icon can sit exactly where the
+    // iPhone launch screen draws it (the middle of the whole screen), not the
+    // middle of the page, which can stop above the home bar.
+    root.style.setProperty('--screen-w', screen.width + 'px')
+    root.style.setProperty('--screen-h', screen.height + 'px')
     var meta = document.querySelector('meta[name="theme-color"]')
     if (meta) meta.setAttribute('content', color)
   } catch (e) {
