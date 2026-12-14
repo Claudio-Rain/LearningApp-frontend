@@ -78,6 +78,16 @@ def main() -> None:
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=codepoints)
     subsetter.subset(font)
+    # The .ttf gives every icon a left side bearing of 0 while its drawing
+    # starts further right. Browsers place a TrueType glyph by that number, so
+    # each icon came out shifted left by its own amount (the chevrons in the
+    # collections list sat off-center). Set it to where the drawing starts.
+    glyf, hmtx = font['glyf'], font['hmtx']
+    for name in font.getGlyphOrder():
+        glyph = glyf[name]
+        glyph.recalcBounds(glyf)
+        advance, _ = hmtx[name]
+        hmtx[name] = (advance, getattr(glyph, 'xMin', 0))
     font.flavor = 'woff2'
     font.save(OUT / 'mdi-subset.woff2')
 
