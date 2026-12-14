@@ -32,88 +32,55 @@
     </div>
 
     <div class="overview__side">
-      <!-- The headline number of what's left: the goal to work down. -->
-      <div v-if="remaining > 0" class="goal">
-        <v-icon class="goal__icon" size="30">mdi-flag-checkered</v-icon>
-        <div>
-          <div class="goal__value">{{ remaining.toLocaleString() }}</div>
-          <div class="goal__label">revisions to master every card</div>
-        </div>
-      </div>
-      <div v-else-if="allMastered" class="goal goal--done">
-        <v-icon class="goal__icon" size="30">mdi-trophy-outline</v-icon>
-        <div>
-          <div class="goal__value">All mastered</div>
+      <!-- Whether you'll make it, then what's left next to what's done. -->
+      <div class="goal" :class="{ 'goal--done': allMastered }">
+        <template v-if="allMastered">
+          <div class="goal__value">All mastered 🏆</div>
           <div class="goal__label">nothing left to master here</div>
-        </div>
-      </div>
-      <!-- Cards left, but too little history yet to project how many revisions. -->
-      <div v-else class="goal">
-        <v-icon class="goal__icon" size="30">mdi-flag-checkered</v-icon>
-        <div>
-          <div class="goal__value">{{ (total - tiers.mastered).toLocaleString() }}</div>
-          <div class="goal__label">cards left to master</div>
-        </div>
-      </div>
-
-      <!-- Deadline: pick a date, see what each day has to hold to make it. -->
-      <div v-if="remaining > 0" class="plan">
-        <div class="plan__head">
-          <span class="plan__eyebrow">Finish by</span>
-          <span class="plan__date-wrap">
-            <button type="button" class="plan__date" title="Change the date" @click="openPicker">
-              {{ format(deadlineDate, 'MMM d, yyyy') }}
-              <v-icon size="15">mdi-pencil-outline</v-icon>
-            </button>
-            <input
-              ref="picker"
-              type="date"
-              class="plan__picker"
-              tabindex="-1"
-              :value="deadline"
-              :min="todayIso"
-              @change="onPick"
-            />
-          </span>
-          <span class="plan__days">
-            {{ plan.daysLeft ? `${plan.daysLeft} ${plan.daysLeft === 1 ? 'day' : 'days'} left` : 'date has passed' }}
-          </span>
-        </div>
-
-        <div class="plan__stats">
-          <div>
-            <div class="plan__num">{{ plan.perDay.toLocaleString() }}</div>
-            <div class="plan__cap">revisions a day needed</div>
+        </template>
+        <template v-else>
+          <div v-if="finish" class="goal__status" :class="{ 'is-ok': onTrack }">
+            {{ onTrack ? 'On track' : 'Behind your date' }} · done by {{ finish }}
           </div>
-          <div>
-            <div class="plan__num plan__num--muted">{{ paceLabel }}</div>
-            <div class="plan__cap">
-              your average a day{{ plan.studySince ? ` since ${format(plan.studySince, 'MMM d')}` : '' }}
+          <div class="goal__nums">
+            <div class="goal__main">
+              <div class="goal__value">{{ left.value }}</div>
+              <div class="goal__label">{{ left.unit }} left to master every card</div>
+            </div>
+            <div class="goal__done">
+              <div class="goal__done-value">{{ attempts.toLocaleString() }}</div>
+              <div class="goal__label">revisions done so far</div>
             </div>
           </div>
-        </div>
-
-        <div class="plan__meter" :title="`${paceLabel} of ${plan.perDay} a day`">
-          <div class="plan__meter-fill" :class="{ 'is-ok': onTrack }" :style="{ width: `${meterPct}%` }" />
-        </div>
-
-        <div class="plan__verdict" :class="{ 'is-ok': onTrack }">
-          <template v-if="!plan.finishAtPace">Study a little and your pace shows up here</template>
-          <template v-else-if="onTrack">On track: at your pace you'd finish {{ format(plan.finishAtPace, 'MMM d, yyyy') }}</template>
-          <template v-else>
-            At your pace you'd finish {{ format(plan.finishAtPace, 'MMM d, yyyy') }} ·
-            {{ shortfall.toLocaleString() }} more a day to make it
-          </template>
-        </div>
+        </template>
       </div>
 
-      <div class="fact">
-        <v-icon class="fact__icon" size="20">mdi-history</v-icon>
-        <div>
-          <div class="fact__value">{{ attempts.toLocaleString() }}</div>
-          <div class="fact__label">revisions done so far</div>
-        </div>
-      </div>
+      <!-- The plan in one sentence; the date in it is what you change. -->
+      <p v-if="remaining > 0" class="plan">
+        <template v-if="!plan.daysLeft">
+          Your date
+          <span class="plan__date-wrap">
+            <button type="button" class="plan__date" title="Change the date" @click="openPicker">
+              {{ format(deadlineDate, 'MMM d') }}<v-icon size="15">mdi-pencil-outline</v-icon>
+            </button>
+            <input ref="picker" type="date" class="plan__picker" tabindex="-1" :value="deadline" :min="todayIso" @change="onPick" />
+          </span>
+          has passed: pick a new one.
+        </template>
+        <template v-else>
+          <template v-if="plan.finishAtPace">You do <b>{{ paceLabel }}</b> a day. </template>
+          To finish by
+          <span class="plan__date-wrap">
+            <button type="button" class="plan__date" title="Change the date" @click="openPicker">
+              {{ format(deadlineDate, 'MMM d') }}<v-icon size="15">mdi-pencil-outline</v-icon>
+            </button>
+            <input ref="picker" type="date" class="plan__picker" tabindex="-1" :value="deadline" :min="todayIso" @change="onPick" />
+          </span>
+          you need <b>{{ plan.perDay.toLocaleString() }}</b> a day<template v-if="finish && !onTrack">:
+          <b>{{ shortfall.toLocaleString() }} more</b> than now</template>.
+          <template v-if="!plan.finishAtPace"> Study a little and your pace shows up here.</template>
+        </template>
+      </p>
     </div>
   </section>
 </template>
@@ -146,9 +113,12 @@ const paceLabel = computed(() => {
   const p = props.plan.pace
   return p < 10 ? (Math.round(p * 10) / 10).toLocaleString() : Math.round(p).toLocaleString()
 })
-const meterPct = computed(() =>
-  props.plan.perDay ? Math.min(100, (props.plan.pace / props.plan.perDay) * 100) : 100
-)
+// The day you'd be done at your pace; the year only when it isn't this one.
+const finish = computed(() => {
+  const d = props.remaining > 0 ? props.plan.finishAtPace : undefined
+  if (!d) return undefined
+  return format(d, d.getFullYear() === new Date().getFullYear() ? 'MMM d' : 'MMM d, yyyy')
+})
 const shortfall = computed(() => Math.max(1, Math.ceil(props.plan.perDay - props.plan.pace)))
 
 // The date reads as text; clicking it opens the browser's own date picker.
@@ -166,7 +136,13 @@ const FILL_ORDER = [...STRENGTH_TIERS].reverse()
 const total = computed(() => STRENGTH_TIERS.reduce((n, t) => n + props.tiers[t], 0))
 const known = computed(() => props.tiers.good + props.tiers.mastered)
 const allMastered = computed(() => total.value > 0 && props.tiers.mastered === total.value)
-const knownPct =computed(() => (total.value ? Math.round((known.value / total.value) * 100) : 0))
+// What's left: revisions when there's enough history to project them, else cards.
+const left = computed(() =>
+  props.remaining > 0
+    ? { value: props.remaining.toLocaleString(), unit: 'revisions' }
+    : { value: (total.value - props.tiers.mastered).toLocaleString(), unit: 'cards' }
+)
+const knownPct = computed(() => (total.value ? Math.round((known.value / total.value) * 100) : 0))
 
 const barTitle = computed(() =>
   FILL_ORDER.map(t => `${STRENGTH_TIER_META[t].label} ${props.tiers[t]}`).join(' · ')
@@ -259,9 +235,6 @@ const barTitle = computed(() =>
 }
 
 .goal {
-  display: flex;
-  align-items: center;
-  gap: 16px;
   padding: 18px 20px;
   border-radius: 14px;
   color: white;
@@ -274,67 +247,102 @@ const barTitle = computed(() =>
   box-shadow: none;
 }
 
-.goal__icon {
-  flex-shrink: 0;
-  padding: 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.18);
-  box-sizing: content-box;
+.goal__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.goal__status::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-warning));
+}
+
+.goal__status.is-ok::before {
+  background: rgb(var(--v-theme-chartPositive));
 }
 
 .goal__value {
   font-size: 40px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.1;
   letter-spacing: -0.01em;
 }
 
+.goal__nums {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.goal__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.goal__done {
+  flex-shrink: 0;
+  padding-left: 16px;
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.goal__done-value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
 .goal__label {
-  margin-top: 6px;
-  font-size: 15px;
-  opacity: 0.9;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.35;
+  opacity: 0.92;
 }
 
 .plan {
-  padding: 16px 20px;
+  margin: 0;
+  padding: 14px 18px;
   border-radius: 14px;
   background: rgba(var(--v-theme-on-surface), 0.04);
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  font-size: 16px;
+  line-height: 1.6;
+  color: rgba(var(--v-theme-on-surface), 0.85);
 }
 
-.plan__head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 14px;
-}
-
-.plan__eyebrow {
-  color: rgba(var(--v-theme-on-surface), 0.55);
+.plan b {
+  color: rgb(var(--v-theme-on-surface));
 }
 
 .plan__date-wrap {
   position: relative;
+  display: inline-flex;
 }
 
 .plan__date {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  margin-left: -4px;
+  gap: 3px;
+  padding: 0 6px;
   border-radius: 8px;
-  font-weight: 600;
-  color: rgba(var(--v-theme-on-surface), 0.92);
+  font-weight: 700;
+  color: rgb(var(--v-theme-on-surface));
+  background: rgba(var(--v-theme-on-surface), 0.08);
   transition: background 0.15s;
 }
 
 .plan__date:hover {
-  background: rgba(var(--v-theme-on-surface), 0.08);
+  background: rgba(var(--v-theme-on-surface), 0.14);
 }
 
 .plan__date .v-icon {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
 /* Only there to anchor the native picker under the date. */
@@ -348,99 +356,41 @@ const barTitle = computed(() =>
   pointer-events: none;
 }
 
-.plan__days {
-  margin-left: auto;
-  font-size: 13px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
-}
-
-.plan__stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-top: 14px;
-}
-
-.plan__num {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-}
-
-.plan__num--muted {
-  color: rgba(var(--v-theme-on-surface), 0.6);
-}
-
-.plan__cap {
-  margin-top: 4px;
-  font-size: 13px;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-}
-
-.plan__meter {
-  height: 6px;
-  margin-top: 14px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: rgba(var(--v-theme-on-surface), 0.08);
-}
-
-.plan__meter-fill {
-  height: 100%;
-  border-radius: 3px;
-  background: rgb(var(--v-theme-warning));
-  transition: width 0.4s ease;
-}
-
-.plan__meter-fill.is-ok,
-.plan__verdict.is-ok::before {
-  background: rgb(var(--v-theme-chartPositive));
-}
-
-.plan__verdict {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  font-size: 13px;
-  color: rgba(var(--v-theme-on-surface), 0.7);
-}
-
-.plan__verdict::before {
-  content: '';
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-warning));
-}
-
-.fact {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.fact__icon {
-  margin-top: 4px;
-  color: rgba(var(--v-theme-on-surface), 0.45);
-}
-
-.fact__value {
-  font-size: 22px;
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-.fact__label {
-  font-size: 13px;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-}
-
 @media (max-width: 900px) {
   .overview {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Phone: fewer nested paddings, so the boxes don't eat the width. */
+@media (max-width: 600px) {
+  .overview {
+    gap: 20px;
+    padding: 18px 16px;
+  }
+
+  .overview__pct {
+    font-size: 48px;
+  }
+
+  .overview__sub {
+    margin-bottom: 14px;
+  }
+
+  .overview__side {
+    gap: 14px;
+  }
+
+  .goal {
+    padding: 16px;
+  }
+
+  .goal__value {
+    font-size: 34px;
+  }
+
+  .plan {
+    padding: 12px 16px;
   }
 }
 </style>

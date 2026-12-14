@@ -357,8 +357,41 @@ onUnmounted(() => ctx.registry.destroyAll())
     grid-template-columns: 1fr;
   }
 
+  .progress-header__controls,
   .collection-select {
     width: 100%;
+  }
+}
+
+/* Phone: the page and its cards share the narrow width instead of each
+   adding its own wide margin. */
+@media (max-width: 600px) {
+  .progress-header {
+    padding: 16px 12px 4px;
+    gap: 12px;
+  }
+
+  .progress-header h1 {
+    font-size: 22px;
+  }
+
+  .progress-body {
+    gap: 14px;
+    padding: 8px 12px 0;
+  }
+
+  .date-range-filter {
+    width: 100%;
+  }
+
+  .date-range-filter :deep(.v-text-field) {
+    flex: 1;
+    width: auto;
+  }
+
+  .progress-body :deep(.chart-wrapper),
+  .progress-body :deep(.panel) {
+    padding: 16px;
   }
 }
 </style>
