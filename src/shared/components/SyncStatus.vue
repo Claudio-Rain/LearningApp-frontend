@@ -1,47 +1,51 @@
 <template>
-  <!-- Where the Pull button was: the app syncs by itself, so this only says
-       how it's going. A click offers "sync now" and the full download, for
-       the rare time this device's copy looks wrong. -->
-  <v-menu location="bottom end">
-    <template #activator="{ props: menuProps }">
-      <button v-bind="menuProps" type="button" class="sync-status" :title="label">
-        <v-progress-circular v-if="busy" indeterminate size="14" width="2" />
-        <v-icon v-else :icon="icon" size="16" />
-        <span class="sync-status__text">{{ label }}</span>
-      </button>
-    </template>
-    <v-list density="compact" min-width="240">
-      <v-list-item prepend-icon="mdi-sync" title="Sync now" :disabled="busy || !online" @click="syncNow" />
-      <v-list-item
-        prepend-icon="mdi-cloud-download-outline"
-        title="Download everything again"
-        subtitle="If something here looks out of date"
-        :disabled="busy || !online"
-        @click="resync"
-      />
-    </v-list>
-  </v-menu>
+  <!-- The background sync speaks up only when there's something to say
+       (offline, a failed sync, a slow first download), then fades away.
+       Fixed at the bottom so it never pushes the page around. The manual
+       "Sync now" / "Download everything again" live in the collections ⋯ menu. -->
+  <Transition name="sync-notice">
+    <div v-if="notice" class="sync-notice" role="status" aria-live="polite">
+      <v-progress-circular v-if="!notice.icon" indeterminate size="14" width="2" />
+      <v-icon v-else :icon="notice.icon" size="16" />
+      <span>{{ notice.text }}</span>
+    </div>
+  </Transition>
 </template>
 
 <script setup lang="ts">
 import { useSyncStatus } from '@/shared/composables/useSyncStatus'
 
-const { label, icon, busy, online, syncNow, resync } = useSyncStatus()
+const { notice } = useSyncStatus()
 </script>
 
 <style scoped>
-.sync-status {
+.sync-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 2000;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 8px;
+  padding: 6px 14px;
   border-radius: 999px;
   font-size: 0.8125rem;
-  color: rgba(var(--v-theme-on-surface), 0.8);
-  transition: background 0.15s ease;
+  color: rgb(var(--v-theme-on-surface));
+  background: rgb(var(--v-theme-surface-variant), 0.92);
+  background: color-mix(in srgb, rgb(var(--v-theme-surface)) 88%, rgb(var(--v-theme-on-surface)) 12%);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  white-space: nowrap;
 }
 
-.sync-status:hover {
-  background: rgba(var(--v-theme-on-surface), 0.06);
+.sync-notice-enter-active,
+.sync-notice-leave-active {
+  transition: opacity 0.4s ease;
+}
+
+.sync-notice-enter-from,
+.sync-notice-leave-to {
+  opacity: 0;
 }
 </style>

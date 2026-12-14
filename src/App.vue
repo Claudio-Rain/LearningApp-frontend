@@ -10,6 +10,7 @@
         <template v-if="!$route.meta.public">
           <ShortcutsHelp />
           <DeleteDialog />
+          <SyncStatus />
         </template>
       </v-container>
     </v-main>
@@ -20,6 +21,7 @@
 import AppBar from './layout/AppBar.vue';
 import ShortcutsHelp from './shared/components/ShortcutsHelp.vue';
 import DeleteDialog from './shared/components/DeleteDialog.vue';
+import SyncStatus from './shared/components/SyncStatus.vue';
 import { useRouter } from 'vue-router';
 import { useIdlePresentation } from './shared/composables/useIdlePresentation';
 import { onMounted } from 'vue';
