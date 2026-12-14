@@ -3,7 +3,7 @@ import { registerSW } from 'virtual:pwa-register'
 import type { Router } from 'vue-router'
 
 const HOUR = 60 * 60 * 1000
-const MINUTE = 60 * 1000
+const VERSION_CHECK_MS = 20 * 1000
 
 /**
  * Registers the service worker that lets the website open with no connection
@@ -16,8 +16,8 @@ const MINUTE = 60 * 1000
  *   on screen;
  * - on the next move to another page (the reload lands on that page);
  * - when the app goes out of sight (tab switched, app minimized).
- * While on screen it asks the server for its build every minute
- * (version.json), so a deploy is noticed within a minute, not hours.
+ * While on screen it asks the server for its build every 20 seconds
+ * (version.json, a few bytes), so a deploy is noticed in seconds, not hours.
  * A study session on screen is never reloaded under the user.
  *
  * It looks for a deploy whenever the app comes back on screen, not only
@@ -49,10 +49,10 @@ export function registerServiceWorker(router: Router) {
     if (hadController) swapped = true
   })
 
-  // The server has a newer build than this page (version.json, checked every
-  // minute while on screen). Pages come from the server first, so a plain
-  // reload is enough even before the new worker is in; once per build, so a
-  // worker that still hands out a stored page can't make it reload in a loop.
+  // The server has a newer build than this page (version.json, checked every 20 s
+  // while on screen). The stored page is refreshed from the server each time
+  // it opens, so a plain reload is enough even before the new worker is in;
+  // once per build, so a page still stored old can't make it reload in a loop.
   let stale = false
   const RELOADED_KEY = 'pwa.reloadedFor'
   let latest = ''
@@ -80,10 +80,10 @@ export function registerServiceWorker(router: Router) {
       // Untouched since it opened or came back: nothing to interrupt.
       if (!touched) apply()
     } catch {
-      // Offline: try again next minute.
+      // Offline: try again on the next check.
     }
   }
-  setInterval(() => void checkVersion(), MINUTE)
+  setInterval(() => void checkVersion(), VERSION_CHECK_MS)
 
   const updateSW = registerSW({
     onNeedRefresh() {

@@ -7,7 +7,7 @@ import path from 'path'
 
 // When this build was made. Shown in the menu (tells at a glance whether a
 // device runs the latest deploy) and written to version.json, which an open
-// app checks every minute to notice a deploy (pwa.ts).
+// app checks every 20 seconds to notice a deploy (pwa.ts).
 const BUILD_TIME = new Date().toISOString()
 
 export default defineConfig({
@@ -57,20 +57,21 @@ export default defineConfig({
         // ignoring "v" it misses the stored copy and the icons fail offline.
         ignoreURLParametersMatching: [/^v$/, /^utm_/, /^fbclid$/],
         // Any page path opens the app offline; server endpoints never do.
-        // Pages come from the server first and from the device only offline (or
-        // after 3 s without an answer). Serving the stored page first meant a
-        // deploy showed up only after the new worker installed and took over,
-        // which on an iPhone app could take many launches.
+        // Pages open from the device at once, and the copy is refreshed from the
+        // server behind them for next time. Waiting for the server first cost
+        // about a second on every launch. A deploy still shows up quickly: the
+        // open app checks version.json and reloads (pwa.ts), and the stored page
+        // isn't tied to the worker's own copy, which on an iPhone app could stay
+        // old for many launches.
         navigateFallback: null,
         directoryIndex: '__no_directory_index__',
         runtimeCaching: [
           {
             urlPattern: ({ request, url }) =>
               request.mode === 'navigate' && !/^\/(api|mcp|swagger)(\/|$)/.test(url.pathname),
-            handler: 'NetworkFirst',
+            handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'pages',
-              networkTimeoutSeconds: 3,
               precacheFallback: { fallbackURL: 'index.html' }
             }
           }

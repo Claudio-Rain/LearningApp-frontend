@@ -3,12 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#212121" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.png" />
     <title>Learning App</title>
+    <!-- Paints the theme's background before anything else (no white flash). -->
+    <script src="/boot.js"></script>
+    <style>
+      /* The app eases in once it's there, instead of popping in all at once. */
+      #app > :not(.boot-icon) { animation: app-in 0.25s ease-out; }
+      @keyframes app-in { from { opacity: 0; } }
+      /* While the code loads: the app's icon, fading in only if it takes a
+         moment, so a quick start doesn't flash it. Vue replaces it on mount. */
+      .boot-icon {
+        position: fixed; inset: 0; margin: auto; width: 72px; height: 72px;
+        opacity: 0; animation: boot-in 0.4s ease-out 0.3s forwards;
+      }
+      @keyframes boot-in { to { opacity: 0.85; } }
+      @media (prefers-reduced-motion: reduce) { #app > *, .boot-icon { animation: none; } .boot-icon { opacity: 0.85; } }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><img class="boot-icon" src="/icon.svg" alt="" /></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

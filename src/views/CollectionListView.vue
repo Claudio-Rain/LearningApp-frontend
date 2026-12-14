@@ -51,6 +51,9 @@
       clearable
     />
 
+    <!-- Shown once everything is read, all at once: drawing it as each part
+         arrived made it jump (an empty "No data", then rows, then rings). -->
+    <div v-if="ready" class="collections-body">
     <CollectionFilterBar
       v-model="selectedFilter"
       :options="filterOptions"
@@ -76,6 +79,7 @@
       @update="updateCollection"
       @move="moveCollection"
     />
+    </div>
 
     <CollectionListAssistant
       :collections="assistantCollections"
@@ -214,11 +218,16 @@ const goToStudy = (id: string) => {
   router.push({ name: 'study', params: { id } })
 }
 
+const ready = ref(false)
 onMounted(async () => {
-  await loadCategories()
-  validateFilter()
-  await loadCollections()
-  await loadProgress()
+  try {
+    await loadCategories()
+    validateFilter()
+    await loadCollections()
+    await loadProgress()
+  } finally {
+    ready.value = true
+  }
   syncIfStale().catch(err => console.error('Background sync failed:', err))
 })
 
@@ -322,5 +331,16 @@ useSyncChanges(['categories', 'collections', 'learningItems', 'cardProgress'], a
     max-width: none;
     margin: 0 16px 10px;
   }
+}
+.collections-body {
+  animation: body-in 0.2s ease-out;
+}
+
+@keyframes body-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collections-body { animation: none; }
 }
 </style>
