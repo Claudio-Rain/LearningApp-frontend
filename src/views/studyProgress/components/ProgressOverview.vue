@@ -32,7 +32,7 @@
     </div>
 
     <div class="overview__side">
-      <!-- Whether you'll make it, then what's left next to what's done. -->
+      <!-- Whether you'll make it, then what's done (first) next to what's left. -->
       <div class="goal" :class="{ 'goal--done': allMastered }">
         <template v-if="allMastered">
           <div class="goal__value">All mastered 🏆</div>
@@ -44,12 +44,12 @@
           </div>
           <div class="goal__nums">
             <div class="goal__main">
-              <div class="goal__value">{{ left.value }}</div>
-              <div class="goal__label">{{ left.unit }} left to master every card</div>
+              <div class="goal__value">{{ attempts.toLocaleString() }}</div>
+              <div class="goal__label">revisions done so far</div>
             </div>
             <div class="goal__done">
-              <div class="goal__done-value">{{ attempts.toLocaleString() }}</div>
-              <div class="goal__label">revisions done so far</div>
+              <div class="goal__done-value">{{ left.value }}</div>
+              <div class="goal__label">{{ left.unit }} left to master every card</div>
             </div>
           </div>
         </template>
@@ -287,7 +287,8 @@ const barTitle = computed(() =>
 }
 
 .goal__done {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-width: 45%;
   padding-left: 16px;
   border-left: 1px solid rgba(255, 255, 255, 0.25);
 }
