@@ -103,7 +103,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { IDLE_PRESENT_EVENT, IDLE_PRESENT_QUERY, rememberLastStudy } from '@/shared/composables/useIdlePresentation'
+import { IDLE_PRESENT_EVENT, IDLE_PRESENT_QUERY, rememberLastStudy, takeIdleReturn } from '@/shared/composables/useIdlePresentation'
 import { fromCode } from '@/router/shortIds'
 import type { JSONContent } from '@tiptap/vue-3'
 import LearningItemPanel from '@/shared/components/editor/LearningItemPanel.vue'
@@ -259,12 +259,28 @@ const startIdlePresenting = () => {
   idlePresenting.value = true
 }
 const WAKE_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+// Stopping pointerdown doesn't stop the click that follows it, so the waking
+// tap still flipped the card or pressed a rating under the finger.
+const swallowClick = (event: Event) => {
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}
 const wakeUp = (event: Event) => {
   if (!idlePresenting.value) return
   idlePresenting.value = false
   event.preventDefault()
   event.stopImmediatePropagation()
+  if (event.type === 'pointerdown') {
+    window.addEventListener('click', swallowClick, { capture: true, once: true })
+    setTimeout(() => window.removeEventListener('click', swallowClick, { capture: true }), 800)
+  }
   if (presenting.value) togglePresent()
+  // Opened from another page: go back there. Back, not a new entry, so the
+  // browser's back button doesn't land on Study.
+  const from = takeIdleReturn()
+  if (!from) return
+  if (router.options.history.state.back === from) router.back()
+  else void router.replace(from)
 }
 onMounted(() => {
   window.addEventListener(IDLE_PRESENT_EVENT, startIdlePresenting)
@@ -274,8 +290,11 @@ onUnmounted(() => {
   window.removeEventListener(IDLE_PRESENT_EVENT, startIdlePresenting)
   for (const e of WAKE_EVENTS) window.removeEventListener(e, wakeUp, { capture: true })
 })
-// Turned off by hand (the button or P) before any touch: nothing left to wake.
-watch(presenting, on => { if (!on) idlePresenting.value = false })
+// Stopped by hand (button or P) before any touch: nothing left to wake, and
+// you chose to stay on Study.
+watch(presenting, on => { if (!on && idlePresenting.value) { idlePresenting.value = false; takeIdleReturn() } })
+// Leaving Study any other way: nothing to go back to.
+onUnmounted(takeIdleReturn)
 
 // On a touch screen, swipe right for the previous card and left for the next,
 // the same as the header's arrows. The card follows the finger while it moves.

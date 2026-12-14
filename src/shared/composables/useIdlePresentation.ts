@@ -88,6 +88,17 @@ watch(idlePresentationEnabled, on => {
   else localStorage.removeItem(ENABLED_KEY)
 })
 
+/**
+ * The page the idle switch left to open Study, so waking up goes back there
+ * (like a screensaver) instead of leaving you on Study. Taken once.
+ */
+let returnTo: string | undefined
+export const takeIdleReturn = (): string | undefined => {
+  const path = returnTo
+  returnTo = undefined
+  return path
+}
+
 export function useIdlePresentation(router: Router): void {
   const { studyViewCollectionIds } = useStudyViewCollection()
   let lastActivity = Date.now()
@@ -97,13 +108,17 @@ export function useIdlePresentation(router: Router): void {
   // VS Code next to it) isn't using the app: it kept the idle timer from ever
   // running out.
   const onMove = () => { if (document.hasFocus()) touch() }
+  // Unlocking the phone or bringing the window back: it used to present right
+  // then, so the app jumped to Study just as you came back to use it.
+  const onVisible = () => { if (!document.hidden) touch() }
 
   const tick = () => {
     // Not on a shared card's page: someone may be reading it, and it isn't the app.
     if (!idlePresentationEnabled.value || router.currentRoute.value.meta.public) return touch()
     if (Date.now() - lastActivity < IDLE_PRESENT_MS) return
     // Hidden tab (another window covering it counts on Windows): nobody is
-    // watching yet, but it stays idle, so it presents as soon as it shows again.
+    // watching, so no slideshow. Showing again is someone coming back (see
+    // onVisible), not a cue to jump to Study the moment they return.
     if (document.hidden) return
     // Busy: try again after another idle stretch.
     if (isBusy()) {
@@ -122,6 +137,7 @@ export function useIdlePresentation(router: Router): void {
    */
   const openStudy = async () => {
     const query = { [IDLE_PRESENT_QUERY]: '1' }
+    returnTo = router.currentRoute.value.fullPath
     const remembered = await rememberedStudy()
     if (remembered) return router.push({ name: 'study', params: { id: remembered.map(toCode).join(',') }, query })
     const collectionId = await lastStudiedCollection()
@@ -129,19 +145,20 @@ export function useIdlePresentation(router: Router): void {
     if (studyViewCollectionIds.value.length) return router.push({ name: 'study', query })
     const any = (await getAllLearningItems())[0]?.collectionId
     if (any) return router.push({ name: 'study', params: { id: toCode(any) }, query })
+    returnTo = undefined
     console.info('[idle] not presenting: no cards on this device')
   }
 
   onMounted(() => {
     for (const e of ACTIVITY_EVENTS) window.addEventListener(e, touch, { capture: true, passive: true })
     window.addEventListener('pointermove', onMove, { capture: true, passive: true })
-    document.addEventListener('visibilitychange', tick)
+    document.addEventListener('visibilitychange', onVisible)
     check = setInterval(tick, CHECK_EVERY_MS)
   })
   onUnmounted(() => {
     for (const e of ACTIVITY_EVENTS) window.removeEventListener(e, touch, { capture: true })
     window.removeEventListener('pointermove', onMove, { capture: true })
-    document.removeEventListener('visibilitychange', tick)
+    document.removeEventListener('visibilitychange', onVisible)
     clearInterval(check)
   })
 }
