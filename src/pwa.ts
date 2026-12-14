@@ -4,6 +4,7 @@ import type { Router } from 'vue-router'
 
 const HOUR = 60 * 60 * 1000
 const VERSION_CHECK_MS = 20 * 1000
+const FRESH_MS = 15 * 1000
 
 /**
  * Registers the service worker that lets the website open with no connection
@@ -12,8 +13,9 @@ const VERSION_CHECK_MS = 20 * 1000
  *
  * A new deploy is downloaded in the background and takes over at a moment
  * that can't interrupt anything:
- * - at once, if the user hasn't touched the app since it opened or came back
- *   on screen;
+ * - at once, within 15 s of opening or coming back if the user hasn't touched
+ *   it yet (a page left open on screen is never reloaded under the user's eyes:
+ *   deploys made it blink while it sat beside another window);
  * - on the next move to another page (the reload lands on that page);
  * - when the app goes out of sight (tab switched, app minimized).
  * While on screen it asks the server for its build every 20 seconds
@@ -30,10 +32,14 @@ export function registerServiceWorker(router: Router) {
 
   let ready = false
   let touched = false
+  let backAt = Date.now()
+  // Just opened or back on screen, and not touched yet: reloading costs nothing.
+  const fresh = () => !touched && Date.now() - backAt < FRESH_MS
   let registration: ServiceWorkerRegistration | undefined
   const markTouched = () => { touched = true }
   const watchTouches = () => {
     touched = false
+    backAt = Date.now()
     window.addEventListener('pointerdown', markTouched, { once: true, capture: true })
     window.addEventListener('keydown', markTouched, { once: true, capture: true })
   }
@@ -77,8 +83,7 @@ export function registerServiceWorker(router: Router) {
       latest = build
       if (!stale) void registration?.update()
       stale = true
-      // Untouched since it opened or came back: nothing to interrupt.
-      if (!touched) apply()
+      if (fresh()) apply()
     } catch {
       // Offline: try again on the next check.
     }
@@ -88,7 +93,7 @@ export function registerServiceWorker(router: Router) {
   const updateSW = registerSW({
     onNeedRefresh() {
       ready = true
-      if (!touched || document.visibilityState === 'hidden') apply()
+      if (fresh() || document.visibilityState === 'hidden') apply()
     },
     onRegisteredSW(_url, reg) {
       registration = reg
