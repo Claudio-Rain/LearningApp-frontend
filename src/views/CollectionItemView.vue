@@ -274,15 +274,15 @@ onBeforeUnmount(() => {
 <style scoped>
 .split-view {
   display: flex;
-  height: calc(100vh - 60px);
+  height: calc(100vh - 60px - var(--safe-top));
   /* The dynamic unit follows mobile browser bars coming and going. */
-  height: calc(100dvh - 60px);
+  height: calc(100dvh - 60px - var(--safe-top));
   overflow: hidden;
 }
 /* Phone reading an item: the app bar is hidden (AppBar.vue), so the item gets the whole screen. */
 .split-view--full {
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--safe-top));
+  height: calc(100dvh - var(--safe-top));
 }
 
 .split-left {

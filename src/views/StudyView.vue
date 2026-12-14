@@ -466,7 +466,7 @@ onMounted(async () => {
   flex-direction: column;
   background: rgb(var(--v-theme-surface));
   overflow: hidden;
-  height: calc(100svh - var(--v-layout-top, 0px));
+  height: calc(100svh - var(--v-layout-top, 0px) - var(--safe-top));
 }
 
 .study-header {

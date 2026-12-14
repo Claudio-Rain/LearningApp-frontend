@@ -2,13 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover with the translucent status bar: the page runs under
+         the iPhone status bar (padded by --safe-top, style.css), so that strip is
+         the app's own color from launch on instead of a grey band iOS paints. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#212121" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <!-- iPhone home screen: a full square with no transparency. iOS rounds it
          itself; the rounded icon.png got its corners filled in and looked off. -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <!-- iPhone launch screens (made with the same look as .boot-icon below):
          without them iOS shows its own grey bars while the app starts. -->
     <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/launch-1320x2868.png" />
@@ -35,11 +39,10 @@
         opacity: 0; animation: boot-in 0.4s ease-out 0.3s forwards;
       }
       @keyframes boot-in { to { opacity: 0.85; } }
-      /* Installed iPhone app: the launch screen already shows the icon, so
-         show it at once, where it sits there (the page starts below the
-         status bar, the launch screen at the very top). */
+      /* Installed iPhone app: the launch screen already shows the icon in the
+         same spot (both cover the whole screen), so show it at once. */
       @media (display-mode: standalone) {
-        .boot-icon { opacity: 0.85; animation: none; transform: translateY(-28px); }
+        .boot-icon { opacity: 0.85; animation: none; }
       }
       @media (prefers-reduced-motion: reduce) { #app > *, .boot-icon { animation: none; } .boot-icon { opacity: 0.85; } }
     </style>

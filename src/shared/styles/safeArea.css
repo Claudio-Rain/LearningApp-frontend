@@ -1,0 +1,40 @@
+/* Room for the iPhone status bar. The installed app draws under it
+   (viewport-fit=cover and the translucent status bar in index.html), so that
+   strip is the app's own color from launch on instead of a grey band iOS
+   paints. --safe-top is its height: 0 in a browser tab and on computers. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+/* The top bar grows by it and keeps its color under the status bar. */
+.v-app-bar.v-toolbar {
+  padding-top: var(--safe-top);
+}
+
+/* The page starts below it. */
+.v-application .v-main {
+  padding-top: calc(var(--v-layout-top) + var(--safe-top));
+}
+
+/* The menu sits under the top bar (60px, AppBar.vue), which is taller now. */
+.v-navigation-drawer.nav-drawer {
+  margin-top: var(--safe-top);
+  height: calc(100% - 60px - var(--safe-top)) !important;
+}
+
+.v-dialog--fullscreen > .v-overlay__content {
+  box-sizing: border-box;
+  padding-top: var(--safe-top);
+}
+
+/* The status bar's text is always white with the translucent style, which
+   vanishes on the light theme's white bar: keep a dark strip behind it there. */
+.v-theme--light.v-application::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  background: #212121;
+  z-index: 3000;
+  pointer-events: none;
+}

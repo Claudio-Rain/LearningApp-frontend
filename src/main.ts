@@ -5,6 +5,7 @@ import { watchSystemTheme } from '@/shared/composables/useAppTheme'
 import router from './router'
 import { registerServiceWorker } from './pwa'
 import './shared/styles/richContent.scss'
+import './shared/styles/safeArea.css'
 
 // The extension popup needs a fixed minimum size (see App.vue). Only the popup:
 // the manifest opens it as index.html?popup. Any other page — a browser tab, a
