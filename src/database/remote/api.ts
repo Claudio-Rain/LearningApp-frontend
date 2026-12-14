@@ -58,6 +58,28 @@ export interface RequestOptions {
   /** Resolve with `undefined` on a 404 instead of throwing (e.g. a setting never saved). */
   allowNotFound?: boolean
   timeoutMs?: number
+  /**
+   * Called as the reply arrives, with the bytes read so far. (No total: the
+   * server compresses replies, so Content-Length isn't the size we read.)
+   */
+  onProgress?: (bytes: number) => void
+}
+
+/** The reply body as text, reporting bytes as they arrive when asked to. */
+async function readText(res: Response, onProgress?: (bytes: number) => void): Promise<string> {
+  if (!onProgress || !res.body) return res.text()
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  let bytes = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    bytes += value.byteLength
+    text += decoder.decode(value, { stream: true })
+    onProgress(bytes)
+  }
+  return text + decoder.decode()
 }
 
 /**
@@ -102,7 +124,7 @@ export async function apiRequest<T>(
   if (res.status === 404 && options.allowNotFound) return undefined as T
   if (!res.ok) throw await errorFor(res, label)
 
-  const text = await res.text()
+  const text = await readText(res, options.onProgress)
   if (!text) return undefined as T
   try {
     return JSON.parse(text) as T

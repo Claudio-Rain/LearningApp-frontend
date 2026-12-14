@@ -35,11 +35,11 @@ let lastSyncAt = 0
 export function syncAll(): Promise<void> {
   if (!navigator.onLine) return Promise.resolve()
   if (!running) {
-    setSyncState({ running: true })
+    setSyncState({ running: true, step: undefined })
     running = runSync().then(
-      () => setSyncState({ running: false, failed: false, lastSuccessAt: Date.now() }),
+      () => setSyncState({ running: false, step: undefined, failed: false, lastSuccessAt: Date.now() }),
       err => {
-        setSyncState({ running: false, failed: true })
+        setSyncState({ running: false, step: undefined, failed: true })
         throw err
       },
     ).finally(() => {

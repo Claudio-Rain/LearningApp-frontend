@@ -37,6 +37,8 @@ const { notice } = useSyncStatus()
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
   pointer-events: none;
   white-space: nowrap;
+  /* The byte count ticks while downloading; same-width digits keep the pill still. */
+  font-variant-numeric: tabular-nums;
 }
 
 .sync-notice-enter-active,

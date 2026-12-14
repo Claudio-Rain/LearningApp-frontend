@@ -26,9 +26,22 @@ export interface SyncState {
   lastSuccessAt: number
   /** The last sync failed (offline server, timeout…); cleared by the next success. */
   failed: boolean
+  /** While running: what it's doing right now, in a few words ("Downloading · 2.4 MB"). */
+  step?: string
 }
 
 let state: SyncState = { running: false, lastSuccessAt: 0, failed: false }
+
+/** Say what the running sync is doing now (shown under "Syncing…" once it's slow). */
+export function setSyncStep(step: string | undefined) {
+  if (state.step !== step) setSyncState({ step })
+}
+
+/** "2.4 MB", "830 KB": a byte count for the status line. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
 
 export function getSyncState(): SyncState {
   return state

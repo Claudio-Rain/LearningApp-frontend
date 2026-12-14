@@ -29,9 +29,9 @@ const TABLES: SyncTable[] = ['categories', 'collections', 'learningItems', 'card
  * when there's none. A first sync carries the whole library (~9 MB), hence
  * the long timeout.
  */
-export async function getChanges(since?: string): Promise<RemoteChanges> {
+export async function getChanges(since?: string, onProgress?: (bytes: number) => void): Promise<RemoteChanges> {
   const path = since ? `sync/changes?since=${encodeURIComponent(since)}` : 'sync/changes'
-  const changes = await api.get<RemoteChanges>(path, { timeoutMs: since ? 30_000 : 180_000 })
+  const changes = await api.get<RemoteChanges>(path, { timeoutMs: since ? 30_000 : 180_000, onProgress })
   // Rows carry their server id in remoteId too, as the per-table pulls stored them.
   for (const table of TABLES) (changes[table] as { id?: string }[]) = changes[table].map(withRemoteId)
   return changes

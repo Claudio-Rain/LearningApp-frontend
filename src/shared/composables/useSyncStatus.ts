@@ -60,18 +60,23 @@ export function useSyncStatus() {
     clearTimeout(settledTimer)
   })
 
+  /** While running: what it's doing now ("Downloading your library · 2.4 MB…"). */
+  const busyText = computed(() => {
+    if (state.value.running && state.value.step) return `${state.value.step}…`
+    return resyncing.value ? 'Downloading everything…' : 'Syncing…'
+  })
+
   /** What to show on the page right now, or null to show nothing. */
   const notice = computed<{ text: string; icon: string | null } | null>(() => {
     if (!online.value) return { text: 'Offline · saved on this device', icon: 'mdi-cloud-off-outline' }
-    if (busy.value && slow.value) return { text: resyncing.value ? 'Downloading everything…' : 'Syncing…', icon: null }
+    if (busy.value && slow.value) return { text: busyText.value, icon: null }
     if (state.value.failed && !busy.value) return { text: "Couldn't sync · will retry", icon: 'mdi-cloud-alert-outline' }
     if (settled.value) return { text: 'Up to date', icon: 'mdi-cloud-check-outline' }
     return null
   })
 
   const label = computed(() => {
-    if (resyncing.value) return 'Downloading everything…'
-    if (state.value.running) return 'Syncing…'
+    if (busy.value) return busyText.value
     if (!online.value) return 'Offline · saved on this device'
     if (state.value.failed) return "Couldn't sync · will retry"
     const at = state.value.lastSuccessAt
