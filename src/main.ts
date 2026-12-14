@@ -20,4 +20,4 @@ createApp(App)
   .use(vuetify)
   .mount('#app')
 
-registerServiceWorker()
+registerServiceWorker(router)

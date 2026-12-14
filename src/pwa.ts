@@ -1,5 +1,6 @@
 /// <reference types="vite-plugin-pwa/client" />
 import { registerSW } from 'virtual:pwa-register'
+import type { Router } from 'vue-router'
 
 const HOUR = 60 * 60 * 1000
 
@@ -8,33 +9,58 @@ const HOUR = 60 * 60 * 1000
  * and be installed as an app. Only on the website (http/https): the Chrome
  * extension shares this build but runs from chrome-extension://.
  *
- * A new deploy is downloaded in the background. It takes over at once if the
- * user hasn't touched the app yet (just opened), else the next time the app
- * is out of sight (tab switched, app minimized), so a study session on screen
- * is never reloaded under the user. iOS suspends a backgrounded app almost at
- * once, so the "just opened" case is the one that updates an iPhone.
+ * A new deploy is downloaded in the background and takes over at a moment
+ * that can't interrupt anything:
+ * - at once, if the user hasn't touched the app since it opened or came back
+ *   on screen;
+ * - on the next move to another page (the reload lands on that page);
+ * - when the app goes out of sight (tab switched, app minimized).
+ * A study session on screen is never reloaded under the user.
+ *
+ * It looks for a deploy whenever the app comes back on screen, not only
+ * hourly: an installed iPhone app is suspended in the background (timers
+ * stop) and resumed rather than reloaded, so without that it kept an old
+ * version for days.
  */
-export function registerServiceWorker() {
+export function registerServiceWorker(router: Router) {
   if (!/^https?:$/.test(location.protocol) || !('serviceWorker' in navigator)) return
 
   let ready = false
   let touched = false
+  let registration: ServiceWorkerRegistration | undefined
   const markTouched = () => { touched = true }
-  window.addEventListener('pointerdown', markTouched, { once: true, capture: true })
-  window.addEventListener('keydown', markTouched, { once: true, capture: true })
+  const watchTouches = () => {
+    touched = false
+    window.addEventListener('pointerdown', markTouched, { once: true, capture: true })
+    window.addEventListener('keydown', markTouched, { once: true, capture: true })
+  }
+  watchTouches()
 
   const updateSW = registerSW({
     onNeedRefresh() {
       ready = true
       if (!touched || document.visibilityState === 'hidden') void updateSW(true)
     },
-    // Long-open tabs and installed apps check for a deploy every hour.
-    onRegisteredSW(_url, registration) {
-      if (registration) setInterval(() => void registration.update(), HOUR)
+    onRegisteredSW(_url, reg) {
+      registration = reg
+      // Long-open tabs check for a deploy every hour too.
+      if (reg) setInterval(() => void reg.update(), HOUR)
     }
   })
 
   document.addEventListener('visibilitychange', () => {
-    if (ready && document.visibilityState === 'hidden') void updateSW(true)
+    if (document.visibilityState === 'hidden') {
+      if (ready) void updateSW(true)
+      return
+    }
+    // Back on screen: as good as freshly opened until the next touch.
+    watchTouches()
+    if (ready) void updateSW(true)
+    else void registration?.update()
+  })
+
+  // Moving to another page is a natural break: load the new version there.
+  router.afterEach((to, from) => {
+    if (ready && from.matched.length && to.fullPath !== from.fullPath) void updateSW(true)
   })
 }
