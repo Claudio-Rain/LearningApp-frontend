@@ -17,6 +17,7 @@
     "format": "prettier --write src background content scripts",
     "format:check": "prettier --check src background content scripts",
     "typecheck": "vue-tsc -b",
+    "icons": "python scripts/subset-icons.py",
     "test": "vitest run"
   },
   "dependencies": {

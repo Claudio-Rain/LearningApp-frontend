@@ -7,7 +7,9 @@ import { createVuetify } from 'vuetify'
 // with VLayout, which no template uses), so that file is pulled in by hand.
 import 'vuetify/lib/components/VLayout/VLayout.css'
 import { aliases, mdi } from 'vuetify/iconsets/mdi'
-import '@mdi/font/css/materialdesignicons.css'
+// Only the icons the app uses (scripts/subset-icons.py), not all ~7,000:
+// the full set was 800 KB to load and parse on every launch.
+import '@/assets/icons/mdi-subset.css'
 import { initialThemeName } from '@/shared/composables/useAppTheme'
 import { isTouchScreen } from '@/utils/touch'
 
