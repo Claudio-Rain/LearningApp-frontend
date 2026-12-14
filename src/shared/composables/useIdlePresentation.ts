@@ -7,7 +7,7 @@ import { toCode } from '@/router/shortIds'
 /*
  * After a while with nobody touching the app, it turns into a slideshow of the
  * cards: it opens Study (with the collections last studied) in presentation
- * mode. Like a screensaver, the first touch afterwards only wakes it up.
+ * mode, and keeps presenting until stopped by hand.
  */
 
 export const IDLE_PRESENT_MS = 5 * 60 * 1000
@@ -88,17 +88,6 @@ watch(idlePresentationEnabled, on => {
   else localStorage.removeItem(ENABLED_KEY)
 })
 
-/**
- * The page the idle switch left to open Study, so waking up goes back there
- * (like a screensaver) instead of leaving you on Study. Taken once.
- */
-let returnTo: string | undefined
-export const takeIdleReturn = (): string | undefined => {
-  const path = returnTo
-  returnTo = undefined
-  return path
-}
-
 export function useIdlePresentation(router: Router): void {
   const { studyViewCollectionIds } = useStudyViewCollection()
   let lastActivity = Date.now()
@@ -137,7 +126,6 @@ export function useIdlePresentation(router: Router): void {
    */
   const openStudy = async () => {
     const query = { [IDLE_PRESENT_QUERY]: '1' }
-    returnTo = router.currentRoute.value.fullPath
     const remembered = await rememberedStudy()
     if (remembered) return router.push({ name: 'study', params: { id: remembered.map(toCode).join(',') }, query })
     const collectionId = await lastStudiedCollection()
@@ -145,7 +133,6 @@ export function useIdlePresentation(router: Router): void {
     if (studyViewCollectionIds.value.length) return router.push({ name: 'study', query })
     const any = (await getAllLearningItems())[0]?.collectionId
     if (any) return router.push({ name: 'study', params: { id: toCode(any) }, query })
-    returnTo = undefined
     console.info('[idle] not presenting: no cards on this device')
   }
 
