@@ -5,8 +5,23 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { resolve } from 'path'
 import path from 'path'
 
+// When this build was made. Shown in the menu (tells at a glance whether a
+// device runs the latest deploy) and written to version.json, which an open
+// app checks every minute to notice a deploy (pwa.ts).
+const BUILD_TIME = new Date().toISOString()
+
 export default defineConfig({
+  define: {
+    __BUILD_TIME__: JSON.stringify(BUILD_TIME)
+  },
   plugins: [
+    {
+      name: 'version-file',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD_TIME }) })
+      }
+    },
     vue(),
     vuetify(),
     // Installable web app that opens with no connection: a service worker keeps
@@ -42,8 +57,24 @@ export default defineConfig({
         // ignoring "v" it misses the stored copy and the icons fail offline.
         ignoreURLParametersMatching: [/^v$/, /^utm_/, /^fbclid$/],
         // Any page path opens the app offline; server endpoints never do.
-        navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/mcp\//, /^\/swagger/],
+        // Pages come from the server first and from the device only offline (or
+        // after 3 s without an answer). Serving the stored page first meant a
+        // deploy showed up only after the new worker installed and took over,
+        // which on an iPhone app could take many launches.
+        navigateFallback: null,
+        directoryIndex: '__no_directory_index__',
+        runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' && !/^\/(api|mcp|swagger)(\/|$)/.test(url.pathname),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'pages',
+              networkTimeoutSeconds: 3,
+              precacheFallback: { fallbackURL: 'index.html' }
+            }
+          }
+        ],
         cleanupOutdatedCaches: true
       }
     })

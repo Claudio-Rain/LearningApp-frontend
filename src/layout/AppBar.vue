@@ -68,6 +68,9 @@
           <v-list-item-title>HTML Bulk Insert</v-list-item-title>
         </v-list-item>
       </v-list>
+      <template #append>
+        <div class="build-version" :title="BUILD_TIME">Version {{ buildLabel }}</div>
+      </template>
     </v-navigation-drawer>
   </div>
 </template>
@@ -81,6 +84,12 @@ import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollect
 import { useAppTheme } from '@/shared/composables/useAppTheme'
 
 const { isDark, toggle } = useAppTheme()
+
+// Which deploy this device runs: compare with the last deploy's time.
+const BUILD_TIME = __BUILD_TIME__
+const buildLabel = new Date(BUILD_TIME).toLocaleString(undefined, {
+  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+})
 const { mobile, smAndDown } = useDisplay()
 const router = useRouter()
 const route = useRoute()
@@ -198,5 +207,10 @@ onUnmounted(() => {
   line-height: 18px;
   color: rgba(var(--v-theme-on-surface), 0.6);
   box-shadow: inset 0 0 0 1px rgba(var(--v-theme-on-surface), 0.2), inset 0 -1px 0 rgba(var(--v-theme-on-surface), 0.2);
+}
+.build-version {
+  padding: 8px 16px 12px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
 }
 </style>

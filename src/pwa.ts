@@ -3,6 +3,7 @@ import { registerSW } from 'virtual:pwa-register'
 import type { Router } from 'vue-router'
 
 const HOUR = 60 * 60 * 1000
+const MINUTE = 60 * 1000
 
 /**
  * Registers the service worker that lets the website open with no connection
@@ -15,6 +16,8 @@ const HOUR = 60 * 60 * 1000
  *   on screen;
  * - on the next move to another page (the reload lands on that page);
  * - when the app goes out of sight (tab switched, app minimized).
+ * While on screen it asks the server for its build every minute
+ * (version.json), so a deploy is noticed within a minute, not hours.
  * A study session on screen is never reloaded under the user.
  *
  * It looks for a deploy whenever the app comes back on screen, not only
@@ -36,10 +39,56 @@ export function registerServiceWorker(router: Router) {
   }
   watchTouches()
 
+  // The new version already took over while this page kept running the old
+  // code: on iPhone the switch made on the way out lands while the app is
+  // frozen, the reload that should follow never comes, and there's no waiting
+  // worker left to switch again, so it stayed old until killed by hand.
+  let swapped = false
+  const hadController = !!navigator.serviceWorker.controller
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) swapped = true
+  })
+
+  // The server has a newer build than this page (version.json, checked every
+  // minute while on screen). Pages come from the server first, so a plain
+  // reload is enough even before the new worker is in; once per build, so a
+  // worker that still hands out a stored page can't make it reload in a loop.
+  let stale = false
+  const RELOADED_KEY = 'pwa.reloadedFor'
+  let latest = ''
+  const pending = () => ready || swapped || stale
+
+  const apply = () => {
+    if (registration?.waiting) void updateSW(true)
+    else if (swapped) location.reload()
+    else if (stale && sessionStorage.getItem(RELOADED_KEY) !== latest) {
+      sessionStorage.setItem(RELOADED_KEY, latest)
+      location.reload()
+    }
+  }
+
+  const checkVersion = async () => {
+    if (document.visibilityState === 'hidden') return
+    try {
+      const res = await fetch('/version.json', { cache: 'no-store' })
+      if (!res.ok) return
+      const { build } = await res.json() as { build?: string }
+      if (!build || build === __BUILD_TIME__) return
+      latest = build
+      if (!stale) void registration?.update()
+      stale = true
+      // Untouched since it opened or came back: nothing to interrupt.
+      if (!touched) apply()
+    } catch {
+      // Offline: try again next minute.
+    }
+  }
+  setInterval(() => void checkVersion(), MINUTE)
+
   const updateSW = registerSW({
     onNeedRefresh() {
       ready = true
-      if (!touched || document.visibilityState === 'hidden') void updateSW(true)
+      if (!touched || document.visibilityState === 'hidden') apply()
     },
     onRegisteredSW(_url, reg) {
       registration = reg
@@ -48,19 +97,35 @@ export function registerServiceWorker(router: Router) {
     }
   })
 
+  // Back on screen: as good as freshly opened until the next touch. iPhone
+  // apps don't always say so with visibilitychange when resumed, so pageshow
+  // and focus count too; checking twice is harmless.
+  let lastBack = 0
+  const onBack = () => {
+    if (document.visibilityState === 'hidden' || Date.now() - lastBack < 2000) return
+    lastBack = Date.now()
+    watchTouches()
+    if (pending()) apply()
+    else {
+      void registration?.update()
+      void checkVersion()
+    }
+  }
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      if (ready) void updateSW(true)
+      if (pending()) apply()
       return
     }
-    // Back on screen: as good as freshly opened until the next touch.
-    watchTouches()
-    if (ready) void updateSW(true)
-    else void registration?.update()
+    onBack()
   })
+  window.addEventListener('pageshow', onBack)
+  // Only the installed iPhone app: on a computer, clicking back into a window
+  // that never left the screen isn't coming back.
+  if ((navigator as Navigator & { standalone?: boolean }).standalone) window.addEventListener('focus', onBack)
 
   // Moving to another page is a natural break: load the new version there.
   router.afterEach((to, from) => {
-    if (ready && from.matched.length && to.fullPath !== from.fullPath) void updateSW(true)
+    if (pending() && from.matched.length && to.fullPath !== from.fullPath) apply()
   })
 }
