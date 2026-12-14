@@ -49,8 +49,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // The extension's own files, not part of the website.
-        globIgnores: ['background.js', 'content.js', 'manifest.json'],
+        // The extension's own files, and the iPhone launch screens (iOS keeps
+        // those itself when the app is added to the home screen).
+        globIgnores: ['background.js', 'content.js', 'manifest.json', 'splash/**'],
         // Mermaid, Highcharts and the editors make some chunks large.
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         // The icon font is asked for as …webfont-hash.woff2?v=7.4.47; without
