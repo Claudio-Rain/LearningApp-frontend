@@ -85,8 +85,9 @@ const screen = computed<Screen>(() => {
 // Voice phrases come from the screen's registered commands, so this list can't
 // drift from what the microphone actually understands. Two per command is enough.
 const spoken = computed(() => !voiceSupported ? [] : (activeCommands.value[0] ?? [])
-  .filter(c => c.phrases?.length)
-  .map(c => ({ id: c.id, label: c.label, phrases: c.phrases!.slice(0, 2).map(p => `“${p}”`).join(' / ') })))
+  .map(c => ({ id: c.id, label: c.label, said: c.phrases?.length ? c.phrases : (c.examples ?? []) }))
+  .filter(c => c.said.length)
+  .map(c => ({ id: c.id, label: c.label, phrases: c.said.slice(0, 2).map(p => `“${p}”`).join(' / ') })))
 
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key !== '?' || isTypingTarget(e.target) || (isOverlayOpen() && !open.value)) return

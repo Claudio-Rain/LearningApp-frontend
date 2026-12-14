@@ -362,7 +362,10 @@ useStudyCommands({
   flip: () => { isFlipped.value = !isFlipped.value },
   prev,
   next,
-  rate
+  rate,
+  exclude: () => void excludeCurrentItem(),
+  total: () => studyQueue.value.length,
+  goTo
 })
 
 // Vue Router reuses this component when navigating between /study/:id and

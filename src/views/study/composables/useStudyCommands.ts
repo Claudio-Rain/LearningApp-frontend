@@ -17,6 +17,33 @@ interface Handlers {
   prev: () => void
   next: () => void
   rate: (ease: number) => void
+  /** Leave the current card out of study, straight away (voice has no dialog to click). */
+  exclude: () => void
+  /** Cards in this session, for "go to N". */
+  total: () => number
+  /** Zero-based. */
+  goTo: (index: number) => void
+}
+
+// Numbers people say instead of digits, Spanish and English.
+const NUMBER_WORDS: Record<string, number> = Object.fromEntries([
+  ...['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece',
+    'catorce', 'quince', 'dieciseis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte'].map((w, i) => [w, i + 1]),
+  ...['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
+    'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'].map((w, i) => [w, i + 1]),
+  ['una', 1], ['primera', 1], ['first', 1], ['too', 2], ['for', 4],
+])
+const POLITE = /\s+(por favor|please|ok|okay|vale|dale)$/
+// "go to 3", "ir a la 3", "ve a la tarjeta tres", "card 3", "tarjeta tres".
+// A bare number isn't enough: saying an answer like "tres" must not jump.
+const GO_TO = /^(?:(?:go to|goto|go|ir a|ve a|anda a|vamos a|vete a)\s+(?:la\s+|el\s+|the\s+)?(?:card\s+|tarjeta\s+|carta\s+|numero\s+|number\s+)?|(?:card|tarjeta|carta|numero|number)\s+)(\w+)$/
+
+/** The card number in a "go to N" utterance (normalized), or null. */
+export function spokenCardNumber(said: string): number | null {
+  const m = GO_TO.exec(said.replace(POLITE, ''))
+  if (!m) return null
+  const n = /^\d+$/.test(m[1]!) ? Number(m[1]) : NUMBER_WORDS[m[1]!]
+  return n ?? null
 }
 
 // Typing inside an input, a textarea or CodeMirror (a contenteditable the tag
@@ -52,6 +79,15 @@ export function studyCommands(h: Handlers): Command[] {
     { id: 'panel.chat', label: 'Chat about the card', keys: ['c'], phrases: ['chat', 'preguntar', 'ask'], enabled: withCard, run: h.toggleChat },
     { id: 'panel.code', label: 'Code scratchpad', keys: ['k'], phrases: ['código', 'code'], enabled: free, run: h.toggleCode },
     { id: 'present.toggle', label: 'Presentation mode', keys: ['p'], phrases: ['presentar', 'presentación', 'present'], enabled: withCard, run: h.togglePresent },
+    { id: 'card.exclude', label: 'Exclude this card', phrases: ['excluir', 'excluirla', 'excluyela', 'excluir tarjeta', 'exclude', 'exclude card', 'exclude this card'], enabled: withCard, run: h.exclude },
+    {
+      id: 'card.goTo', label: 'Go to card N', examples: ['ir a la 3', 'go to 3'], enabled: free, run: () => false,
+      spoken: said => {
+        const n = spokenCardNumber(said)
+        if (n === null || n < 1 || n > h.total()) return null
+        return { label: `Card ${n}`, run: () => h.goTo(n - 1) }
+      },
+    },
     { id: 'voice.toggle', label: 'Voice commands on / off', keys: ['v'], phrases: ['dejar de escuchar', 'stop listening'], run: h.toggleVoice },
   ]
 }

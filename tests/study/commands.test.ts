@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { commandForKey, matchPhrase, normalizeSpeech, registerCommands, runPhrase } from '@/shared/commands/registry'
-import { studyCommands } from '@/views/study/composables/useStudyCommands'
+import { spokenCardNumber, studyCommands } from '@/views/study/composables/useStudyCommands'
 import { EASE } from '@/views/study/ratings'
 
 const handlers = (state: { flipped?: boolean; blocked?: boolean; item?: boolean } = {}) => ({
@@ -15,7 +15,10 @@ const handlers = (state: { flipped?: boolean; blocked?: boolean; item?: boolean 
   flip: vi.fn(),
   prev: vi.fn(),
   next: vi.fn(),
-  rate: vi.fn()
+  rate: vi.fn(),
+  exclude: vi.fn(),
+  total: () => 6,
+  goTo: vi.fn()
 })
 
 let cleanup: (() => void) | undefined
@@ -55,6 +58,34 @@ describe('voice phrases', () => {
 
   it('stays quiet while a dialog owns the screen', () => {
     expect(matchPhrase('siguiente', studyCommands(handlers({ blocked: true })))).toBeNull()
+  })
+})
+
+describe('go to and exclude', () => {
+  it('reads the card number in Spanish and English, digits or words', () => {
+    for (const [said, n] of [['go to 3', 3], ['goto three', 3], ['ir a la 2', 2], ['ve a la tarjeta tres', 3],
+      ['tarjeta 5', 5], ['card twelve', 12], ['go to 1 please', 1]] as const)
+      expect(spokenCardNumber(normalizeSpeech(said))).toBe(n)
+  })
+
+  it("doesn't jump on a bare number or an answer", () => {
+    expect(spokenCardNumber('tres')).toBeNull()
+    expect(spokenCardNumber('ir a la playa')).toBeNull()
+  })
+
+  it('goes to the card said, only if it exists', () => {
+    const h = handlers()
+    cleanup = registerCommands(studyCommands(h))
+    expect(runPhrase('Go to 3')?.label).toBe('Card 3')
+    expect(h.goTo).toHaveBeenCalledWith(2)
+    expect(runPhrase('go to 9')).toBeNull()
+  })
+
+  it('excludes the current card', () => {
+    const h = handlers()
+    cleanup = registerCommands(studyCommands(h))
+    expect(runPhrase('Excluir')?.id).toBe('card.exclude')
+    expect(h.exclude).toHaveBeenCalled()
   })
 })
 

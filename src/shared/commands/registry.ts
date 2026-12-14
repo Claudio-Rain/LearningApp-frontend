@@ -17,6 +17,13 @@ export interface Command {
   enabled?: () => boolean
   /** Return false when there was nothing to do, so the key goes back to the browser. */
   run: () => boolean | void
+  /**
+   * For a spoken command that carries a value ("go to 3"): given the
+   * normalized utterance, what it does, or null when it isn't this command.
+   */
+  spoken?: (said: string) => { label: string; run: () => boolean | void } | null
+  /** What to say for a `spoken` command, for the help dialog ("go to 3"). */
+  examples?: string[]
 }
 
 const groups = shallowRef<Command[][]>([])
@@ -66,8 +73,10 @@ export function matchPhrase(utterance: string, commands: Command[]): Command | n
   const said = normalizeSpeech(utterance)
   const bare = withoutFiller(said)
   for (const c of commands) {
-    if (!c.phrases || !isOn(c)) continue
-    for (const p of c.phrases) {
+    if (!isOn(c)) continue
+    const spoken = c.spoken?.(said)
+    if (spoken) return { ...c, ...spoken }
+    for (const p of c.phrases ?? []) {
       const phrase = normalizeSpeech(p)
       if (phrase === said || phrase === bare) return c
     }

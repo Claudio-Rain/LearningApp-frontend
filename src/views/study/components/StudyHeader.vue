@@ -183,7 +183,9 @@ const showVoice = (message: string) => {
   clearTimeout(voiceTimer)
   voiceTimer = setTimeout(() => { voiceMessage.value = '' }, 3000)
 }
-watch(heard, h => { if (h) showVoice(h.label ? `“${h.text}” · ${h.label}` : `“${h.text}” · not a command`) })
+// Speech that isn't a command is ignored quietly: flagging every phrase
+// ("not a command") felt like being told off while talking.
+watch(heard, h => { if (h?.label) showVoice(`“${h.text}” · ${h.label}`) })
 watch(voiceError, e => { if (e) showVoice(e) })
 watch(listening, on => showVoice(on ? 'Listening…' : 'Voice off'))
 onUnmounted(() => clearTimeout(voiceTimer))
