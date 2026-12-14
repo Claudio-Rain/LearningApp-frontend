@@ -125,7 +125,8 @@ import { usePresentation } from './study/composables/usePresentation'
 import { useStudySession } from './study/composables/useStudySession'
 import { useCountdown } from './study/composables/useCountdown'
 import { useCardFactory } from './study/composables/useCardFactory'
-import { useStudyShortcuts } from './study/composables/useStudyShortcuts'
+import { useStudyCommands } from './study/composables/useStudyCommands'
+import { stopListening, toggleListening } from '@/shared/commands/voice'
 import { useSwipeNav } from './study/composables/useSwipeNav'
 
 const route = useRoute()
@@ -366,7 +367,7 @@ const onEditContent = (_id: string, content: JSONContent) => {
 
 // --- Keyboard and lifecycle ------------------------------------------------
 
-useStudyShortcuts({
+useStudyCommands({
   closeTopPanel,
   isBlocked: () => editing.value || deleteDialog.value || addDialog.value,
   hasItem: () => !!currentItem.value,
@@ -374,6 +375,7 @@ useStudyShortcuts({
   toggleChat,
   toggleCode,
   togglePresent,
+  toggleVoice: toggleListening,
   flip: () => { isFlipped.value = !isFlipped.value },
   prev,
   next,
@@ -414,6 +416,8 @@ const pullInBackground = async () => {
 // The card scrolls inside itself; the page around it never does (App.vue).
 onMounted(() => document.documentElement.classList.add('no-page-scroll'))
 onUnmounted(() => document.documentElement.classList.remove('no-page-scroll'))
+// The microphone is for studying: leaving the screen turns it off.
+onUnmounted(stopListening)
 
 onMounted(async () => {
   startSyncEngine()

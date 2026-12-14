@@ -75,6 +75,20 @@
             <span class="ring-half ring-half--left"><span class="ring-sweep"><span class="ring-clip"><span class="ring-arc" /></span></span></span>
           </span>
         </span>
+        <!-- Voice commands: say "siguiente", "voltear", "bien"… Phone included,
+             where hands-free matters most. What it heard shows (and is read
+             out by screen readers) for a moment underneath. -->
+        <span v-if="voiceSupported" class="voice-btn">
+          <v-btn
+            :class="{ 'toggle-active': listening }"
+            :icon="listening ? 'mdi-microphone' : 'mdi-microphone-outline'"
+            variant="text"
+            :aria-pressed="listening"
+            :title="listening ? 'Listening · click to stop (V)' : 'Voice commands (V)'"
+            @click="toggleListening"
+          />
+          <span class="voice-heard" :class="{ 'is-shown': voiceMessage }" role="status">{{ voiceMessage }}</span>
+        </span>
         <v-btn class="header-edit-btn" icon="mdi-plus" variant="text" title="Add question" @click="emit('add')" />
         <template v-if="hasItem">
           <v-btn
@@ -134,7 +148,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
+import { heard, listening, toggleListening, voiceError, voiceSupported } from '@/shared/commands/voice'
 import { STRENGTH_TIER_META, type StrengthTier } from '@/utils/strength'
 import { PRESENT_PACES } from '../composables/usePresentation'
 const props = defineProps<{
@@ -159,6 +174,19 @@ const props = defineProps<{
 }>()
 
 const paceMenu = ref(false)
+
+// What the microphone heard, shown for a few seconds: "“siguiente” · Next card".
+const voiceMessage = ref('')
+let voiceTimer: ReturnType<typeof setTimeout> | undefined
+const showVoice = (message: string) => {
+  voiceMessage.value = message
+  clearTimeout(voiceTimer)
+  voiceTimer = setTimeout(() => { voiceMessage.value = '' }, 3000)
+}
+watch(heard, h => { if (h) showVoice(h.label ? `“${h.text}” · ${h.label}` : `“${h.text}” · not a command`) })
+watch(voiceError, e => { if (e) showVoice(e) })
+watch(listening, on => showVoice(on ? 'Listening…' : 'Voice off'))
+onUnmounted(() => clearTimeout(voiceTimer))
 
 const emit = defineEmits<{
   prev: []
@@ -372,6 +400,36 @@ const submitJump = (e: Event) => {
 .header-actions :deep(.v-btn--icon.toggle-active) {
   color: rgb(var(--v-theme-primary));
   background: rgba(var(--v-theme-primary), 0.1);
+}
+
+.voice-btn {
+  position: relative;
+  display: inline-flex;
+}
+
+.voice-heard {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-size: 0.82rem;
+  background: rgb(var(--v-theme-surface-variant));
+  color: rgb(var(--v-theme-on-surface-variant));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  z-index: 5;
+}
+
+.voice-heard.is-shown {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-heard { transition: none; }
 }
 
 .study-subtitle {

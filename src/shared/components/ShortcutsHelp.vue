@@ -10,6 +10,15 @@
           </tr>
         </table>
         <p v-if="screen.touch" class="shortcuts__touch">📱 {{ screen.touch }}</p>
+        <template v-if="spoken.length">
+          <h3 class="shortcuts__heading">Say it (microphone on)</h3>
+          <table class="shortcuts">
+            <tr v-for="c in spoken" :key="c.id">
+              <td>{{ c.phrases }}</td>
+              <td>{{ c.label }}</td>
+            </tr>
+          </table>
+        </template>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -23,6 +32,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { isOverlayOpen, isTypingTarget } from '@/utils/keyboardNav'
+import { activeCommands } from '@/shared/commands/registry'
+import { voiceSupported } from '@/shared/commands/voice'
 
 interface Screen { title: string; keys: { keys: string; does: string }[]; touch?: string }
 
@@ -54,6 +65,8 @@ const SCREENS: Record<string, Screen> = {
       { keys: '0 9', does: 'Reset / mark as learned' },
       { keys: 'C', does: 'Chat about the card' },
       { keys: 'K', does: 'Code scratchpad' },
+      { keys: 'P', does: 'Presentation mode' },
+      { keys: 'V', does: 'Voice commands on / off' },
       { keys: 'Esc', does: 'Close the open panel' },
     ],
     touch: 'Swipe the card left / right for the next / previous one.',
@@ -68,6 +81,12 @@ const screen = computed<Screen>(() => {
   if (name === 'collectionView' || name === 'collectionItemView') return SCREENS.collection!
   return SCREENS[name] ?? { title: 'This screen', keys: [{ keys: '?', does: 'Show this help' }] }
 })
+
+// Voice phrases come from the screen's registered commands, so this list can't
+// drift from what the microphone actually understands. Two per command is enough.
+const spoken = computed(() => !voiceSupported ? [] : (activeCommands.value[0] ?? [])
+  .filter(c => c.phrases?.length)
+  .map(c => ({ id: c.id, label: c.label, phrases: c.phrases!.slice(0, 2).map(p => `“${p}”`).join(' / ') })))
 
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key !== '?' || isTypingTarget(e.target) || (isOverlayOpen() && !open.value)) return
@@ -102,6 +121,11 @@ kbd {
   border-bottom-width: 2px;
   font-family: inherit;
   font-size: 0.85rem;
+}
+.shortcuts__heading {
+  margin: 16px 0 4px;
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 .shortcuts__touch {
   margin-top: 12px;
