@@ -3,6 +3,7 @@ import App from './App.vue'
 import { vuetify } from './plugins/vuetify'
 import { watchSystemTheme } from '@/shared/composables/useAppTheme'
 import router from './router'
+import { registerServiceWorker } from './pwa'
 import './shared/styles/richContent.scss'
 
 // The extension popup needs a fixed minimum size (see App.vue). Only the popup:
@@ -18,3 +19,5 @@ createApp(App)
   .use(router)
   .use(vuetify)
   .mount('#app')
+
+registerServiceWorker()

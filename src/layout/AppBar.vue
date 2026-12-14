@@ -90,7 +90,9 @@ const route = useRoute()
 const hidden = computed(() => smAndDown.value && route.name === 'collectionItemView')
 
 const permanent = computed(() => !mobile.value)
-const drawer = ref(true)
+// Open beside the page on wide screens; closed on a phone, where it would
+// cover the page (opening it there made it flash open and shut at startup).
+const drawer = ref(!mobile.value)
 const { studyViewCollectionIds } = useStudyViewCollection()
 
 /** The collection studied last, if it still exists. */
