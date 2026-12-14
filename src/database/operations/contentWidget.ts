@@ -6,20 +6,23 @@ import * as remote from '../remote'
 // Pull remote → cache, lastModified-wins. If a local change is pending, push it instead.
 export async function pullContentWidget() {
   try {
-    const localS = await local.getLocalContentWidget()
-    const remoteS = await remote.getContentWidgetSettings()
-
-    if (localS.pending) {            // local edit not yet pushed → push, don't clobber
-      await pushContentWidget()
-      return
-    }
-    if (!remoteS) return             // nothing remote yet
-    if (!localS.lastModified ||
-        isAfter(parseISO(remoteS.lastModified), parseISO(localS.lastModified))) {
-      await local.setLocalContentWidget(remoteS, { pending: false })
-    }
+    await applyRemoteContentWidget(await remote.getContentWidgetSettings())
   } catch (err) {
     console.error('Failed to pull content widget settings:', err)
+  }
+}
+
+/** Fold the server's copy into the local cache (lastModified-wins); a pending local edit is pushed instead. */
+export async function applyRemoteContentWidget(remoteS: ContentWidgetSettings | null | undefined) {
+  const localS = await local.getLocalContentWidget()
+  if (localS.pending) {            // local edit not yet pushed → push, don't clobber
+    await pushContentWidget()
+    return
+  }
+  if (!remoteS) return             // nothing remote yet
+  if (!localS.lastModified ||
+      isAfter(parseISO(remoteS.lastModified), parseISO(localS.lastModified))) {
+    await local.setLocalContentWidget(remoteS, { pending: false })
   }
 }
 

@@ -5,7 +5,7 @@ import {
   createExcludedItems,
   removeExcludedItem,
   removeExcludedItems,
-  syncExcludedItems
+  syncAll
 } from '@/database'
 import type { ExcludedItem } from '@/database'
 
@@ -100,10 +100,10 @@ async function includeMany(learningItemIds: string[]): Promise<number> {
   return recordIds.length
 }
 
-// Pull a fresh set from Firestore into the local DB, then re-hydrate the
-// reactive set that load() populated at setup from the stale cache.
+// Catch up with the server (one small request), then re-hydrate the reactive
+// set that load() populated at setup from the local copy.
 async function sync() {
-  await syncExcludedItems()
+  await syncAll().catch(err => console.error('Sync failed:', err))
   await load()
 }
 

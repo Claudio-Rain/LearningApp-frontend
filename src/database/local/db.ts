@@ -7,8 +7,12 @@ const CARD_PROGRESS_STORE = 'card_progress'
 const ATTEMPT_LOG_STORE = 'attempt_log'
 const EXCLUDED_ITEMS_STORE = 'excluded_items'
 const CATEGORIES_STORE = 'categories'
+/** Small values about syncing itself (the /sync/changes cursor), by key. */
+const SYNC_META_STORE = 'sync_meta'
 /** Index on learning_items.collectionId. */
 const BY_COLLECTION = 'by_collection'
+/** Index on syncStatus, in every synced store: finds the rows to upload without reading the rest. */
+const BY_SYNC_STATUS = 'by_sync_status'
 
 /** Each store with the database version that introduced it (all keyed by id). */
 const STORES: [version: number, name: string][] = [
@@ -20,7 +24,7 @@ const STORES: [version: number, name: string][] = [
   [6, CATEGORIES_STORE],
 ]
 
-export const dbPromise = openDB(DB_NAME, 7, {
+export const dbPromise = openDB(DB_NAME, 9, {
   upgrade(db, oldVersion, _newVersion, transaction) {
     for (const [version, name] of STORES) {
       if (oldVersion < version && !db.objectStoreNames.contains(name)) {
@@ -33,7 +37,15 @@ export const dbPromise = openDB(DB_NAME, 7, {
       const items = transaction.objectStore(LEARNING_ITEMS_STORE)
       if (!items.indexNames.contains(BY_COLLECTION)) items.createIndex(BY_COLLECTION, 'collectionId')
     }
+    // Out-of-line keys: each value is stored under a name, not an id field.
+    if (oldVersion < 8 && !db.objectStoreNames.contains(SYNC_META_STORE)) db.createObjectStore(SYNC_META_STORE)
+    if (oldVersion < 9) {
+      for (const [, name] of STORES) {
+        const store = transaction.objectStore(name)
+        if (!store.indexNames.contains(BY_SYNC_STATUS)) store.createIndex(BY_SYNC_STATUS, 'syncStatus')
+      }
+    }
   }
 })
 
-export { BY_COLLECTION, COLLECTIONS_STORE, LEARNING_ITEMS_STORE, CARD_PROGRESS_STORE, ATTEMPT_LOG_STORE, EXCLUDED_ITEMS_STORE, CATEGORIES_STORE }
+export { BY_COLLECTION, BY_SYNC_STATUS, COLLECTIONS_STORE, LEARNING_ITEMS_STORE, CARD_PROGRESS_STORE, ATTEMPT_LOG_STORE, EXCLUDED_ITEMS_STORE, CATEGORIES_STORE, SYNC_META_STORE }

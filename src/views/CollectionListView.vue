@@ -9,11 +9,12 @@
         <v-btn variant="text" icon="mdi-plus" title="Add collection" @click="handleAdd" />
         <v-menu location="bottom end">
           <template #activator="{ props: menuProps }">
-            <v-btn v-bind="menuProps" variant="text" icon="mdi-dots-horizontal" title="More" :loading="isSyncing" />
+            <v-btn v-bind="menuProps" variant="text" icon="mdi-dots-horizontal" title="More" :loading="syncBusy" />
           </template>
           <v-list density="compact" min-width="200">
             <v-list-item prepend-icon="mdi-chart-line" title="Progress" @click="router.push({ name: 'progress' })" />
-            <v-list-item prepend-icon="mdi-refresh" title="Pull" @click="handlePull" />
+            <v-list-item :prepend-icon="syncIcon" :title="syncLabel" subtitle="Tap to sync now" :disabled="syncBusy || !syncOnline" @click="syncNow" />
+            <v-list-item prepend-icon="mdi-cloud-download-outline" title="Download everything again" :disabled="syncBusy || !syncOnline" @click="resync" />
           </v-list>
         </v-menu>
       </div>
@@ -21,9 +22,7 @@
         <v-btn class="header-btn" variant="text" prepend-icon="mdi-chart-line" @click="router.push({ name: 'progress' })">
           Progress
         </v-btn>
-        <v-btn class="header-btn" variant="text" prepend-icon="mdi-refresh" :loading="isSyncing" @click="handlePull">
-          Pull
-        </v-btn>
+        <SyncStatus />
         <v-btn class="add-collection-btn" variant="tonal" rounded="lg" @click="handleAdd">
           New collection
         </v-btn>
@@ -88,6 +87,9 @@ import type { Collection } from '@/database/types'
 import { syncIfStale } from '@/database'
 import { subCollectionsOf } from '@/utils/subCollections'
 import { useDeleteDialog } from '@/shared/composables/useDeleteDialog'
+import { useSyncChanges } from '@/shared/composables/useSyncChanges'
+import { useSyncStatus } from '@/shared/composables/useSyncStatus'
+import SyncStatus from '@/shared/components/SyncStatus.vue'
 import CollectionFilterBar from './collectionList/components/CollectionFilterBar.vue'
 import CollectionsTable from './collectionList/components/CollectionsTable.vue'
 import { useCollectionList } from './collectionList/composables/useCollectionList'
@@ -102,7 +104,6 @@ const { confirmDelete } = useDeleteDialog()
 const {
   collections,
   categories,
-  isSyncing,
   loadCollections,
   loadCategories,
   addCollection,
@@ -114,9 +115,10 @@ const {
   addCategory,
   updateCategory,
   reorderCategories,
-  deleteCategory,
-  pull
+  deleteCategory
 } = useCollectionList()
+
+const { label: syncLabel, icon: syncIcon, busy: syncBusy, online: syncOnline, syncNow, resync } = useSyncStatus()
 
 const {
   selected: selectedFilter,
@@ -157,11 +159,6 @@ const handleAdd = async () => {
   if (!title) return
   const inCategory = categories.value.some(c => c.id === selectedFilter.value)
   await addCollection(title, inCategory ? selectedFilter.value : null)
-}
-
-const handlePull = async () => {
-  await pull(validateFilter)
-  await loadProgress()
 }
 
 const handleRename = async (collection: Collection) => {
@@ -214,11 +211,16 @@ onMounted(async () => {
   validateFilter()
   await loadCollections()
   await loadProgress()
-  // Study done on another device shows up once the background sync lands.
-  // Not on every visit: a full sync freezes a phone for seconds (syncIfStale).
-  syncIfStale()
-    .then(ran => (ran ? loadProgress() : undefined))
-    .catch(err => console.error('Background sync failed:', err))
+  syncIfStale().catch(err => console.error('Background sync failed:', err))
+})
+
+// Whatever a background sync brings (study on another device, new or renamed
+// collections, the assistant's edits) shows up without a reload.
+useSyncChanges(['categories', 'collections', 'learningItems', 'cardProgress'], async () => {
+  await loadCategories()
+  validateFilter()
+  await loadCollections()
+  await loadProgress()
 })
 </script>
 

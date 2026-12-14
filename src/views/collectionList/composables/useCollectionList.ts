@@ -10,8 +10,7 @@ import {
   createCategory,
   editCategory,
   removeCategory,
-  syncCategories,
-  syncAll
+  syncCategories
 } from '@/database'
 import type { Category, Collection } from '@/database/types'
 import { swatchFor } from '@/utils/categoryColors'
@@ -27,7 +26,6 @@ const now = () => formatISO(new Date())
 export function useCollectionList() {
   const collections = ref<Collection[]>([])
   const categories = ref<Category[]>([])
-  const isSyncing = ref(false)
 
   const loadCollections = async () => {
     collections.value = await getCollections()
@@ -158,25 +156,9 @@ export function useCollectionList() {
     await loadCollections()
   }
 
-  // --- Sync ----------------------------------------------------------------
-
-  /** Pull everything from the server, then reload. `beforeCollections` runs in between. */
-  const pull = async (beforeCollections?: () => void) => {
-    isSyncing.value = true
-    try {
-      await syncAll()
-      await loadCategories()
-      beforeCollections?.()
-      await loadCollections()
-    } finally {
-      isSyncing.value = false
-    }
-  }
-
   return {
     collections,
     categories,
-    isSyncing,
     loadCollections,
     loadCategories,
     addCollection,
@@ -188,7 +170,6 @@ export function useCollectionList() {
     addCategory,
     updateCategory,
     reorderCategories,
-    deleteCategory,
-    pull
+    deleteCategory
   }
 }

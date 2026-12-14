@@ -2,44 +2,10 @@ import { formatISO } from 'date-fns'
 import type { ItemLabelPatch, LearningItem } from '../types'
 import * as local from '../local'
 import * as remote from '../remote'
-import { planLearningItemsPull } from '../sync/mergeLearningItems'
 import { itemCountFixes } from '../sync/itemCounts'
 
-async function applyPull(collectionIds: ReadonlySet<string>, remoteItems: LearningItem[]) {
-  await local.reconcileLearningItems(localItems =>
-    planLearningItemsPull(collectionIds, remoteItems, localItems)
-  )
-}
-
-export async function pullLearningItems(collectionId: string) {
-  try {
-    await applyPull(new Set([collectionId]), await remote.getLearningItems(collectionId))
-  } catch (err) {
-    console.error('Failed to pull learning items:', err)
-  }
-}
-
-/**
- * Pull the items of every local collection: one Firestore query and one
- * IndexedDB transaction, instead of a query and a full store scan per
- * collection. Remote items of collections this device doesn't have are skipped.
- */
-export async function pullAllLearningItems() {
-  try {
-    const collectionIds = new Set(
-      (await local.getCollections()).map(c => c.id).filter((id): id is string => !!id)
-    )
-    if (collectionIds.size === 0) return
-    const remoteItems = (await remote.getAllLearningItems()).filter(i => collectionIds.has(i.collectionId))
-    await applyPull(collectionIds, remoteItems)
-    await fixItemCounts()
-  } catch (err) {
-    console.error('Failed to pull learning items:', err)
-  }
-}
-
 // Local-only correction (syncStatus is kept, nothing is pushed): see itemCountFixes.
-async function fixItemCounts() {
+export async function fixItemCounts() {
   const fixes = itemCountFixes(await local.getCollections(), await local.getAllLearningItems())
   for (const col of fixes) await local.updateCollection(col)
 }

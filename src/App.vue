@@ -22,9 +22,14 @@ import ShortcutsHelp from './shared/components/ShortcutsHelp.vue';
 import DeleteDialog from './shared/components/DeleteDialog.vue';
 import { useRouter } from 'vue-router';
 import { useIdlePresentation } from './shared/composables/useIdlePresentation';
+import { onMounted } from 'vue';
+import { startSyncEngine } from './database';
 
 // Five minutes untouched: Study opens and presents the cards by itself.
 useIdlePresentation(useRouter());
+
+// Sync in the background from the start, on every screen (see startSyncEngine).
+onMounted(startSyncEngine);
 </script>
 
 <style>

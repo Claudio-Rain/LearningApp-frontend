@@ -14,13 +14,11 @@
     >
       <CollectionItemHeader
         :title="collection?.title"
-        :is-pulling="isPulling"
         :is-clearing="isClearing"
         :clear-progress="clearProgress"
         :can-clear="learningItems.length > 0"
         :can-listen="audioItems.length > 0"
         @download-audio="downloadAudio"
-        @pull="pull"
         @add="handleAddLearningItem"
         @study="router.push({ name: 'study', params: { id: collectionId } })"
         @clear-history="clearStudyHistory"
@@ -135,6 +133,7 @@ import { useStudyHistoryReset } from './collectionItem/composables/useStudyHisto
 import { useSplitPane } from './collectionItem/composables/useSplitPane'
 import type { LearningItem } from '@/database/types'
 import { useDeleteDialog } from '@/shared/composables/useDeleteDialog'
+import { useSyncChanges } from '@/shared/composables/useSyncChanges'
 
 const { confirmDelete } = useDeleteDialog()
 
@@ -150,7 +149,7 @@ const itemId = route.params.itemId ? fromCode(route.params.itemId.toString()) : 
 const collectionItems = useCollectionItems(collectionId, {
   onMissing: () => router.push({ name: 'collections' })
 })
-const { collection, allCollections, groups, learningItems, selectedItem, isPulling, loading, pull, applyLocalEdit } = collectionItems
+const { collection, allCollections, groups, learningItems, selectedItem, loading, applyLocalEdit } = collectionItems
 const { applyCreate, applyDelete, applyUpdate, applyLabels, applyMove, applyReorder } = useAssistantActions(collectionItems)
 const { isClearing, progress: clearProgress, clear: clearStudyHistory } =
   useStudyHistoryReset(collection, learningItems)
@@ -264,6 +263,8 @@ onMounted(async () => {
   await collectionItems.load(itemId)
   void collectionItems.refresh()
 })
+// Cards changed elsewhere (another device, the assistant) show up while open.
+useSyncChanges(['collections', 'learningItems', 'excludedItems'], () => void collectionItems.reload())
 // Leaving the collection stops its Listen.
 onBeforeUnmount(() => {
   if (player.queue?.id === collectionId) stopAudio()

@@ -3,23 +3,18 @@ export {
   startSyncEngine,
   syncAll,
   syncIfStale,
-  pullAllLearningItems,
   syncCategories,
   syncCollections,
   syncLearningItems,
   syncCardProgress,
   syncAttemptLogs
 } from './sync/syncEngine'
+export { onSyncChanges, onSyncState, getSyncState, type ChangedTables, type SyncState } from './sync/syncEvents'
+export { resyncEverything } from './sync/syncEngine'
 export {
-  pullCategories,
   createCategory,
   editCategory,
   removeCategory,
-  pullCollections,
-  pullLearningItems,
-  pullCardProgress,
-  pullAttemptLogs,
-  pullExcludedItems,
   createCollection,
   editCollection,
   removeCollection,
@@ -40,8 +35,6 @@ export {
   createExcludedItems,
   removeExcludedItem,
   removeExcludedItems,
-  pushExcludedItems,
-  syncExcludedItems,
   pullContentWidget,
   saveContentWidget,
   pushContentWidget,

@@ -11,7 +11,7 @@ import {
   editCollection,
   syncLearningItems,
   syncCollections,
-  pullLearningItems,
+  syncAll,
   setLearningItemLabels,
   setLearningItemPositions
 } from '@/database'
@@ -32,7 +32,6 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
   const allCollections = ref<Collection[]>([])
   const learningItems = ref<LearningItem[]>([])
   const selectedItem = ref<LearningItem | null>(null)
-  const isPulling = ref(false)
   /** True until the first load lands, so the list can show placeholders, not "empty". */
   const loading = ref(true)
   /**
@@ -285,30 +284,15 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     await syncLearningItems()
   }
 
-  const pull = async () => {
-    if (!navigator.onLine) return
-    isPulling.value = true
-    try {
-      for (const g of groups.value) await pullLearningItems(g.id)
-      await load()
-    } catch (error) {
-      console.error('Failed to pull items:', error)
-      alert('Failed to pull items from Firebase')
-    } finally {
-      isPulling.value = false
-    }
-  }
-
   /**
-   * Quiet pull on open: the list shows what's on this device at once, then the
-   * server's copy is folded in. Without it, content added on the server (audio
-   * clips from audio.mjs, card rewrites) only reached a collection after the
-   * app-wide sync, which skips runs less than 5 minutes apart.
+   * Quiet sync on open: the list shows what's on this device at once, then
+   * whatever changed on the server (audio clips from audio.mjs, card rewrites,
+   * the assistant's edits) is folded in. One small request (pullChanges).
    */
   const refresh = async () => {
     if (!navigator.onLine) return
     try {
-      await Promise.all(groups.value.map(g => pullLearningItems(g.id)))
+      await syncAll()
     } catch (error) {
       console.error('Background pull failed:', error)
       return
@@ -316,13 +300,15 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     await read(selectedItem.value?.id)
   }
 
+  /** Re-read this device's copy, keeping the selected card (after a background sync). */
+  const reload = () => read(selectedItem.value?.id)
+
   return {
     collection,
     allCollections,
     groups,
     learningItems,
     selectedItem,
-    isPulling,
     loading,
     load,
     addItem,
@@ -334,7 +320,7 @@ export function useCollectionItems(collectionId: string, options: { onMissing: (
     reorderItem,
     setOrder,
     touchCollection,
-    pull,
-    refresh
+    refresh,
+    reload
   }
 }

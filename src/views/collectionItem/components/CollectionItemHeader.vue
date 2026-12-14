@@ -1,6 +1,6 @@
 <template>
   <!-- The collection's name, then its few actions: Study leads, a + adds an
-       item, and the rarer ones (pull, start over) wait in the ⋯ menu so
+       item, and the rarer ones (download audio, start over) wait in the ⋯ menu so
        nothing destructive sits in plain sight. -->
   <div class="panel-header">
     <h2 class="panel-title" dir="auto" :title="title">{{ title }}</h2>
@@ -21,11 +21,10 @@
             size="small"
             title="More"
             class="quiet-btn"
-            :loading="isPulling || isClearing"
+            :loading="isClearing"
           />
         </template>
         <v-list density="compact" min-width="220">
-          <v-list-item prepend-icon="mdi-sync" title="Pull latest items" @click="emit('pull')" />
           <v-list-item
             v-if="canListen"
             prepend-icon="mdi-download"
@@ -50,7 +49,6 @@
 <script setup lang="ts">
 defineProps<{
   title?: string
-  isPulling: boolean
   isClearing: boolean
   clearProgress: string
   canClear: boolean
@@ -58,7 +56,6 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  pull: []
   add: []
   study: []
   'download-audio': []

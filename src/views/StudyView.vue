@@ -107,9 +107,9 @@ import { IDLE_PRESENT_EVENT, IDLE_PRESENT_QUERY, rememberLastStudy } from '@/sha
 import { fromCode } from '@/router/shortIds'
 import type { JSONContent } from '@tiptap/vue-3'
 import LearningItemPanel from '@/shared/components/editor/LearningItemPanel.vue'
-import { startSyncEngine, getCollections, pullLearningItems, pullCardProgress, removeLearningItem } from '@/database'
+import { syncAll, removeLearningItem } from '@/database'
+import { useSyncChanges } from '@/shared/composables/useSyncChanges'
 import type { LearningItem } from '@/database/types'
-import { withSubCollections } from '@/utils/subCollections'
 import { strengthTier } from '@/utils/strength'
 import { useExcludedItems } from '@/shared/composables/useExcludedItems'
 import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollection'
@@ -394,24 +394,27 @@ watch(collectionIds, async (ids, oldIds) => {
 })
 
 // The first card comes from what's already on this device, so it shows at
-// once; the pull from Firebase runs behind it and is folded in when it lands.
+// once; the sync runs behind it and is folded in when it lands.
 // Waiting for the pull first left a blank "No items to study" screen for as
 // long as the network took.
 const pullInBackground = async () => {
   if (!navigator.onLine || !collectionIds.value.length) return
   try {
-    const ids = withSubCollections(collectionIds.value, await getCollections())
-    await Promise.all([...[...ids].map(id => pullLearningItems(id)), pullCardProgress()])
+    await syncAll()
   } catch (error) {
     console.error('Background pull failed:', error)
-    return
   }
+}
+
+// A sync brought cards or progress from elsewhere: fold them in.
+const foldInSync = async () => {
   if (route.name !== 'study') return
   // Nothing was here yet (first visit on this device): start from the pull.
   // Otherwise fold it in without moving the user off their card.
   if (studyQueue.value.length === 0) await restartSession()
   else await session.refresh()
 }
+useSyncChanges(['learningItems', 'cardProgress', 'excludedItems'], () => void foldInSync())
 
 // The card scrolls inside itself; the page around it never does (App.vue).
 onMounted(() => document.documentElement.classList.add('no-page-scroll'))
@@ -420,7 +423,6 @@ onUnmounted(() => document.documentElement.classList.remove('no-page-scroll'))
 onUnmounted(stopListening)
 
 onMounted(async () => {
-  startSyncEngine()
   try {
     await session.loadData()
     startCardTimer()

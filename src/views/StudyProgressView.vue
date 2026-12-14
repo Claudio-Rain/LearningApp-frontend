@@ -1,6 +1,6 @@
 <template>
   <div class="progress-view">
-    <!-- Header: title, the collection filter and sync in one row -->
+    <!-- Header: title and the collection filter in one row -->
     <div class="progress-header">
       <div class="progress-header__title">
         <v-btn icon="mdi-arrow-left" variant="text" size="small" title="Back to collections" @click="goBack" />
@@ -15,13 +15,6 @@
           density="compact"
           class="collection-select"
           @update:model-value="saveSelection"
-        />
-        <v-btn
-          :icon="syncing ? undefined : 'mdi-sync'"
-          :loading="syncing"
-          variant="text"
-          title="Sync latest data"
-          @click="syncAndReload"
         />
       </div>
     </div>
@@ -118,7 +111,7 @@ import { computed, ref, watch, onMounted, onUnmounted, type Ref } from 'vue'
 import { endOfYear, format, parseISO, startOfDay, subDays } from 'date-fns'
 import { useRouter } from 'vue-router'
 import { useTheme } from 'vuetify'
-import { syncAll } from '@/database'
+import { useSyncChanges } from '@/shared/composables/useSyncChanges'
 import CollectionMultiSelect from '@/shared/components/CollectionMultiSelect.vue'
 import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollection'
 import ChartCard from './studyProgress/components/ChartCard.vue'
@@ -157,8 +150,6 @@ const {
   loadData,
   saveSelection
 } = useProgressData()
-
-const syncing = ref(false)
 
 // --- Overview and "study next" ----------------------------------------------
 
@@ -276,16 +267,8 @@ watch(() => theme.global.name.value, () => {
   renderCharts()
 })
 
-const syncAndReload = async () => {
-  syncing.value = true
-  try {
-    await syncAll()
-    await loadData()
-  } finally {
-    // A failed sync must not leave the button spinning forever.
-    syncing.value = false
-  }
-}
+// Study on another device shows up as the background sync brings it in.
+useSyncChanges(['cardProgress', 'attemptLogs', 'learningItems', 'collections'], () => void loadData())
 
 const goBack = () => {
   router.push({ name: 'collections' })
