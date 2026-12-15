@@ -16,6 +16,7 @@
           class="collection-select"
           @update:model-value="saveSelection"
         />
+        <ShareProgressButton :snapshot="snapshot" />
       </div>
     </div>
 
@@ -117,6 +118,8 @@ import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollect
 import ChartCard from './studyProgress/components/ChartCard.vue'
 import ProgressOverview from './studyProgress/components/ProgressOverview.vue'
 import StudyNext from './studyProgress/components/StudyNext.vue'
+import ShareProgressButton from './studyProgress/components/ShareProgressButton.vue'
+import { progressSnapshot } from './studyProgress/progressSnapshot'
 import { useProgressData } from './studyProgress/composables/useProgressData'
 import {
   deadlinePlan,
@@ -181,6 +184,19 @@ const setDeadline = (value: string) => {
 }
 const plan = computed(() =>
   deadlinePlan(stats.value.projectedAttemptsToFinish, parseISO(deadline.value), chartData.value.logs)
+)
+
+// What "Share progress" draws; none until there are cards to show.
+const snapshot = computed(() =>
+  chartData.value.items.length
+    ? progressSnapshot({
+        selected: selectedCollections.value,
+        collections: selectableCollections.value,
+        categories: categories.value,
+        tiers: tiers.value,
+        logs: chartData.value.logs
+      })
+    : undefined
 )
 
 // The heatmap looks at the last 30 days; with no study in that window it
@@ -357,9 +373,15 @@ onUnmounted(() => ctx.registry.destroyAll())
     grid-template-columns: 1fr;
   }
 
-  .progress-header__controls,
-  .collection-select {
+  .progress-header__controls {
     width: 100%;
+  }
+
+  /* Fills the row, leaving room for the share button. */
+  .collection-select {
+    flex: 1;
+    min-width: 0;
+    width: auto;
   }
 }
 

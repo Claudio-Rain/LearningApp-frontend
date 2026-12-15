@@ -22,13 +22,13 @@ const PADDING = 48
 const IMAGE_W = 1080
 const IMAGE_H = 1350
 
-const BG = '#1A1B26'
-const WASH_A = '122, 162, 247' // #7AA2F7
+export const BG = '#1A1B26'
+export const WASH_A = '122, 162, 247' // #7AA2F7
 const WASH_B = '187, 154, 247' // #BB9AF7
-const TEXT = '#F2F3F8'
-const SUBTEXT = '#C0C5DA'
-const ACCENT = '#7AA2F7'
-const FONT = '"Vazirmatn Arabic", Roboto, "Segoe UI", system-ui, sans-serif'
+export const TEXT = '#F2F3F8'
+export const SUBTEXT = '#C0C5DA'
+export const ACCENT = '#7AA2F7'
+export const FONT = '"Vazirmatn Arabic", Roboto, "Segoe UI", system-ui, sans-serif'
 
 export interface CardPicture {
   title: string
@@ -108,7 +108,7 @@ async function cardImage(content: JSONContent | undefined): Promise<HTMLImageEle
   }
 }
 
-function canvas2d(w: number, h: number) {
+export function canvas2d(w: number, h: number) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
@@ -133,7 +133,7 @@ function background(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 
 // The fonts the page has may not be loaded yet (Vazirmatn only loads for Persian).
-async function loadFonts(text: string) {
+export async function loadFonts(text: string) {
   try {
     await Promise.all([400, 500, 600, 700].map(w => document.fonts.load(`${w} 40px ${FONT}`, text)))
   } catch {
@@ -145,7 +145,7 @@ async function loadFonts(text: string) {
  * Lines of text from `top` down, each laid out right to left when its text is
  * Persian/Arabic. Returns where the block ends.
  */
-function textBlock(
+export function textBlock(
   ctx: CanvasRenderingContext2D,
   text: string,
   o: { x: number; top: number; width: number; size: number; weight: number; color: string; maxLines: number; lineHeight?: number }
@@ -163,7 +163,7 @@ function textBlock(
 }
 
 /** The largest size (down to `min`) at which the text fits in maxLines. */
-function fitSize(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number, max: number, min: number, weight: number) {
+export function fitSize(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number, max: number, min: number, weight: number) {
   for (let size = max; size > min; size -= 4) {
     ctx.font = `${weight} ${size}px ${FONT}`
     const all = wrapWords(s => ctx.measureText(s).width, text, width, 99)
@@ -188,7 +188,7 @@ function question(ctx: CanvasRenderingContext2D, title: string, x: number, top: 
  * Draws a block (on the background) centred between `from` and `to`: drawn
  * once at the top to learn its height, then again in the middle.
  */
-function centered(
+export function centered(
   ctx: CanvasRenderingContext2D, w: number, h: number, from: number, to: number, draw: (top: number) => number
 ) {
   background(ctx, w, h)
@@ -281,7 +281,7 @@ export async function makeCardImage(card: CardPicture): Promise<{ jpeg: Blob; pn
   return toBlobs(canvas)
 }
 
-const rule = (ctx: CanvasRenderingContext2D, x: number, width: number, y: number) => {
+export const rule = (ctx: CanvasRenderingContext2D, x: number, width: number, y: number) => {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)'
   ctx.lineWidth = 2
   ctx.beginPath()
@@ -298,7 +298,7 @@ function footerLine(ctx: CanvasRenderingContext2D, x: number, width: number, foo
   }
 }
 
-async function toBlobs(canvas: HTMLCanvasElement): Promise<{ jpeg: Blob; png: Blob }> {
+export async function toBlobs(canvas: HTMLCanvasElement): Promise<{ jpeg: Blob; png: Blob }> {
   const blob = (type: string, quality?: number) =>
     new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(b => (b ? resolve(b) : reject(new Error('no image'))), type, quality)
