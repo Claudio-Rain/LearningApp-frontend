@@ -12,17 +12,15 @@ const PACE_KEY = 'presentPace'
 const wordCount = (node?: JSONContent | string) => extractText(node).split(/\s+/).filter(Boolean).length
 
 /**
- * Seconds a side stays on screen: a few to take it in, plus reading time for
- * its words, so a one-word question doesn't linger and a long answer isn't
- * cut off. `pace` above 1 shortens it, below 1 stretches it.
+ * Seconds each side of a card stays on screen. Question and answer get the
+ * same time (the user wanted an even rhythm): whichever side takes longer to
+ * read sets it, a few seconds to take it in plus reading time for its words.
+ * `pace` above 1 shortens it, below 1 stretches it.
  */
-export function phaseSeconds(item: StudyItem, phase: PresentationPhase, pace = 1): number {
-  if (phase === 'question') {
-    const words = wordCount(item.titleContent ?? item.title)
-    return Math.min(15, Math.max(4, 3 + words * 0.35)) / pace
-  }
-  const words = wordCount(item.content)
-  return Math.min(45, Math.max(6, 4 + words * 0.3)) / pace
+export function cardSeconds(item: StudyItem, pace = 1): number {
+  const question = Math.min(15, Math.max(4, 3 + wordCount(item.titleContent ?? item.title) * 0.35))
+  const answer = Math.min(45, Math.max(6, 4 + wordCount(item.content) * 0.3))
+  return Math.max(question, answer) / pace
 }
 
 const storedPace = (): number => {
@@ -54,7 +52,7 @@ export function usePresentation({ item, flipped, held, flip, next }: Options) {
 
   const phase = computed<PresentationPhase>(() => (flipped.value ? 'answer' : 'question'))
   /** Milliseconds the side on screen stays. */
-  const duration = computed(() => (item.value ? phaseSeconds(item.value, phase.value, pace.value) * 1000 : 0))
+  const duration = computed(() => (item.value ? cardSeconds(item.value, pace.value) * 1000 : 0))
 
   /**
    * The ring is a CSS animation, not redrawn from here every frame, so a heavy
