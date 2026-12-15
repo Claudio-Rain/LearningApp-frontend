@@ -45,6 +45,17 @@ export const dbPromise = openDB(DB_NAME, 9, {
         if (!store.indexNames.contains(BY_SYNC_STATUS)) store.createIndex(BY_SYNC_STATUS, 'syncStatus')
       }
     }
+  },
+  // A tab (or the installed app's window) still on an older build keeps the
+  // old version open, and the new version can't open until it closes: the
+  // newer tab sat on an empty page with "Syncing…" for good. The old one lets
+  // go and reloads into the new build.
+  blocking(_current, _blocked, event) {
+    (event.target as IDBDatabase).close()
+    location.reload()
+  },
+  blocked() {
+    console.warn('[db] waiting for another tab of the app to close the older database')
   }
 })
 
