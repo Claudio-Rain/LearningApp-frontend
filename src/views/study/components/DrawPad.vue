@@ -15,7 +15,7 @@
       @pointerleave="up"
     />
     <span class="dpad__hint" :class="{ 'dpad__hint--gone': strokes.length }"><v-icon icon="mdi-draw" size="18" /> draw the word here</span>
-    <div class="dpad__tools">
+    <div class="dpad__tools" :class="{ 'dpad__tools--on': strokes.length }">
       <button type="button" class="dpad__btn" title="Undo" :disabled="!strokes.length" @click="undo"><v-icon icon="mdi-undo" size="18" /></button>
       <button type="button" class="dpad__btn" title="Clear" :disabled="!strokes.length" @click="clear"><v-icon icon="mdi-eraser" size="18" /></button>
     </div>
@@ -108,14 +108,21 @@ onBeforeUnmount(() => ro?.disconnect())
 .dpad {
   position: relative;
   flex-shrink: 0;
-  height: 190px;
-  border-radius: 14px;
-  border: 1px solid rgba(122, 162, 247, 0.28);
-  background-color: rgba(122, 162, 247, 0.05);
-  background-image: radial-gradient(rgba(122, 162, 247, 0.32) 1.2px, transparent 1.4px);
-  background-size: 22px 22px;
-  background-position: 11px 11px;
+  height: 210px;
+  margin-top: 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(122, 162, 247, 0.18);
+  background-color: rgba(122, 162, 247, 0.045);
+  background-image: radial-gradient(rgba(122, 162, 247, 0.22) 1px, transparent 1.3px);
+  background-size: 20px 20px;
+  background-position: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 6px 24px rgba(0, 0, 0, 0.18);
   user-select: none;
+  transition: border-color 0.2s ease;
+}
+
+.dpad:hover {
+  border-color: rgba(122, 162, 247, 0.32);
 }
 
 .dpad__canvas {
@@ -137,11 +144,9 @@ onBeforeUnmount(() => ro?.disconnect())
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgb(var(--v-theme-surface));
-  color: rgba(122, 162, 247, 0.85);
+  color: rgba(122, 162, 247, 0.7);
   font-size: 0.95rem;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   pointer-events: none;
   transition: opacity 0.25s ease;
@@ -153,10 +158,18 @@ onBeforeUnmount(() => ro?.disconnect())
 
 .dpad__tools {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 6px;
+  right: 6px;
   display: flex;
   gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.dpad__tools--on {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .dpad__btn {

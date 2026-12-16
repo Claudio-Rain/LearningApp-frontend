@@ -6,7 +6,7 @@
          instead (css=false on an out-in Transition) broke Vue's patching and
          left Study stuck on the second card. -->
     <Transition name="card-swap" mode="out-in">
-    <div :key="smooth ? item.id : 'card'" class="flashcard" :class="{ flipped }" @click="emit('flip')">
+    <div :key="smooth ? item.id : 'card'" class="flashcard" :class="{ flipped, 'flashcard--fit': hasPad }" @click="emit('flip')">
       <!-- Front (question) -->
       <div class="card-side front">
         <div class="card-content">
@@ -128,6 +128,30 @@ const hasPad = computed(() => !!props.item.content?.content?.some(n => n.type ==
 .study-pad {
   width: calc(100% - 2 * var(--side-gap));
   max-width: var(--content-max);
+}
+
+/* With a pad, the card is only as tall as its content and the card + pad pair
+   sits centred in the room above the ratings, so you write right under the
+   question instead of at the bottom of the screen. Both sides share one grid
+   cell, so the card is as tall as the taller side and never jumps on flip. */
+.flashcard--fit {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: auto;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.flashcard--fit .card-side {
+  position: static;
+  grid-area: 1 / 1;
+  height: auto;
+  min-height: 0;
+}
+
+.study-pad {
+  max-width: 600px;
+  margin-bottom: auto;
 }
 
 .flashcard {
