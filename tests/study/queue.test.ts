@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CardProgress, LearningItem } from '@/database/types'
-import { buildStudyQueue, isNewProgress, mergeCollectionItems, summarizeProgress } from '@/views/study/queue'
+import { buildStudyQueue, isNewProgress, mergeCollectionItems, resumeOrder, summarizeProgress } from '@/views/study/queue'
 
 const item = (id: string, title = id): LearningItem => ({
   id,
@@ -73,5 +73,25 @@ describe('summarizeProgress', () => {
       totalRevisions: 7,
       tierCounts: { new: 2, weak: 1, fair: 0, good: 0, mastered: 1 }
     })
+  })
+})
+
+describe('resumeOrder', () => {
+  const q = (...ids: string[]) => ids.map(id => ({ id }))
+
+  it('restores the saved order and lands on the saved card', () => {
+    const r = resumeOrder(q('a', 'b', 'c'), ['c', 'a', 'b'], 'a')
+    expect(r?.queue.map(i => i.id)).toEqual(['c', 'a', 'b'])
+    expect(r?.index).toBe(1)
+  })
+
+  it('skips cards that are gone and appends new ones in study order', () => {
+    const r = resumeOrder(q('d', 'a', 'c'), ['c', 'b', 'a'], 'a')
+    expect(r?.queue.map(i => i.id)).toEqual(['c', 'a', 'd'])
+    expect(r?.index).toBe(1)
+  })
+
+  it('gives up when the saved current card no longer exists', () => {
+    expect(resumeOrder(q('a', 'b'), ['a', 'x'], 'x')).toBeNull()
   })
 })

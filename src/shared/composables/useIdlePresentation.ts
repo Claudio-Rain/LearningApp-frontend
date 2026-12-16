@@ -1,6 +1,6 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import type { Router } from 'vue-router'
-import { useStudyViewCollection } from './useStudyViewCollection'
+import { LAST_STUDY_KEY, useStudyViewCollection } from './useStudyViewCollection'
 import { getAllCardProgress, getAllLearningItems, getCollections, getLearningItem } from '@/database'
 import { toCode } from '@/router/shortIds'
 
@@ -40,13 +40,12 @@ export function isBusy(doc: Document = document): boolean {
  * back to that same deck: all of "2 Numbers", not just the sub-collection the
  * last card sits in.
  */
-const LAST_STUDY_KEY = 'lastStudyCollectionIds'
 export const rememberLastStudy = (ids: string[]) => {
   if (ids.length) localStorage.setItem(LAST_STUDY_KEY, JSON.stringify(ids))
 }
 
 /** The remembered deck, if every collection in it still exists. */
-async function rememberedStudy(): Promise<string[] | undefined> {
+export async function rememberedStudy(): Promise<string[] | undefined> {
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(LAST_STUDY_KEY) ?? 'null')
     if (!Array.isArray(ids) || !ids.length) return undefined

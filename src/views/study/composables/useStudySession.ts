@@ -1,4 +1,4 @@
-import { ref, computed, type Ref } from 'vue'
+import { ref, computed, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatISO, parseISO, isToday } from 'date-fns'
 import {
@@ -15,8 +15,20 @@ import {
 import type { Collection, LearningItem, CardProgress } from '@/database/types'
 import { useExcludedItems } from '@/shared/composables/useExcludedItems'
 import { withSubCollections } from '@/utils/subCollections'
-import { buildStudyQueue, isNewProgress, mergeCollectionItems, summarizeProgress } from '../queue'
+import { buildStudyQueue, isNewProgress, mergeCollectionItems, resumeOrder, summarizeProgress } from '../queue'
 import type { StudyItem } from '../types'
+
+const SESSION_KEY = 'studySession'
+/** A session older than this starts fresh: by then the order by strength is the better one. */
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000
+
+interface SavedSession {
+  /** The studied collection ids, sorted and joined. */
+  deck: string
+  order: string[]
+  current: string
+  savedAt: number
+}
 
 /**
  * The study queue and everything that moves through it: loading the selected
@@ -54,7 +66,40 @@ export function useStudySession(collectionIds: Ref<string[]>) {
   const summary = computed(() => summarizeProgress(learningItems.value, cardProgressMap.value))
 
 
-  const loadData = async () => {
+  // The session's order and current card, kept so a reload (or reopening the
+  // app) comes back to the same card with the same ones after it. Rebuilding
+  // the queue from scratch re-sorted it by the ratings just given, so it never
+  // matched what you were studying.
+  const deckKey = () => [...collectionIds.value].sort().join(',')
+  const saveSession = () => {
+    const current = currentItem.value?.id
+    if (!current) return
+    const saved: SavedSession = {
+      deck: deckKey(),
+      order: studyQueue.value.flatMap(i => (i.id ? [i.id] : [])),
+      current,
+      savedAt: Date.now()
+    }
+    localStorage.setItem(SESSION_KEY, JSON.stringify(saved))
+  }
+  watch(() => [currentIndex.value, studyQueue.value.length], saveSession)
+
+  const resumeSaved = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as SavedSession | null
+      if (!saved || saved.deck !== deckKey() || Date.now() - saved.savedAt > SESSION_TTL_MS) return
+      const resumed = resumeOrder(studyQueue.value, saved.order, saved.current)
+      if (!resumed) return
+      studyQueue.value = resumed.queue
+      currentIndex.value = resumed.index
+      isFlipped.value = false
+    } catch {
+      // a broken entry just means starting fresh
+    }
+  }
+
+  /** Load the deck; with `resume`, pick up the saved order and card for it. */
+  const loadData = async (resume = true) => {
     if (!collectionIds.value.length) {
       router.push({ name: 'collections' })
       return
@@ -82,6 +127,7 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     attemptsToday.value = allLogs.filter(log => isToday(parseISO(log.created_at))).length
 
     studyQueue.value = buildStudyQueue(learningItems.value, progressMap)
+    if (resume) resumeSaved()
   }
 
   /**
@@ -115,11 +161,12 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     cardProgressMap.value = progressMap
   }
 
-  /** Reload from the store and start over at the first card. */
+  /** Reload from the store and start over at the first card, in fresh study order. */
   const restart = async () => {
-    await loadData()
+    await loadData(false)
     currentIndex.value = 0
     isFlipped.value = false
+    saveSession()
   }
 
   const goTo = (index: number) => {

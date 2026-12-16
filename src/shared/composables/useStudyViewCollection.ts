@@ -2,6 +2,8 @@ import { ref } from 'vue'
 
 const STORAGE_KEY = 'studyViewCollectionIds'
 const LEGACY_STORAGE_KEY = 'studyViewCollectionId'
+/** The deck Study last opened with (see useIdlePresentation). */
+export const LAST_STUDY_KEY = 'lastStudyCollectionIds'
 
 // Reads the multi-id key, falling back to (and migrating from) the legacy
 // single-id key so existing users keep their stored selection.
@@ -29,6 +31,8 @@ export function useStudyViewCollection() {
       // Keep the legacy key pointing at the first selection for anything that
       // still reads it (e.g. older extension surfaces).
       localStorage.setItem(LEGACY_STORAGE_KEY, ids[0])
+      // A new pick is now the deck to come back to, over an older remembered one.
+      localStorage.setItem(LAST_STUDY_KEY, JSON.stringify(ids))
     } else {
       localStorage.removeItem(STORAGE_KEY)
       localStorage.removeItem(LEGACY_STORAGE_KEY)

@@ -81,6 +81,8 @@ import { useDisplay } from 'vuetify'
 import { useRouter, useRoute } from 'vue-router'
 import { getAllAttemptLogs, getCollections, getLearningItem } from '../database'
 import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollection'
+import { rememberedStudy } from '@/shared/composables/useIdlePresentation'
+import { toCode } from '@/router/shortIds'
 import { useAppTheme } from '@/shared/composables/useAppTheme'
 
 const { isDark, toggle } = useAppTheme()
@@ -117,11 +119,14 @@ const lastStudiedCollectionId = async (): Promise<string | null> => {
 /**
  * Study, deciding where on the click itself, from what's stored right now
  * (working it out once at startup went stale: before the first pull there
- * was nothing to find, and the button stayed lost). The picked study
- * collections first; else the one studied last; else Study Options, to pick
- * some (no more random collection).
+ * was nothing to find, and the button stayed lost). The deck Study last had
+ * open on this browser first (reopening the app used to jump to an older
+ * Study Options pick instead); else the picked study collections; else the
+ * one studied last; else Study Options, to pick some.
  */
 const goStudy = async () => {
+  const remembered = await rememberedStudy()
+  if (remembered) return router.push({ name: 'study', params: { id: remembered.map(toCode).join(',') } })
   if (studyViewCollectionIds.value.length) return router.push({ name: 'study' })
   const id = await lastStudiedCollectionId()
   if (id) return router.push({ name: 'study', params: { id } })

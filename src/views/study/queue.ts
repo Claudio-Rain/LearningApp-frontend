@@ -47,6 +47,26 @@ export const buildStudyQueue = (
     .sort(compareStudyItems)
 
 /**
+ * Put a freshly built queue back in the order a saved session had, so a reload
+ * lands on the same card with the same cards after it. Cards that are gone are
+ * skipped; cards the saved order didn't know keep their study order at the end.
+ * Returns null when the saved current card no longer exists.
+ */
+export const resumeOrder = <T extends { id?: string }>(
+  queue: T[],
+  savedIds: string[],
+  savedCurrentId: string
+): { queue: T[]; index: number } | null => {
+  const byId = new Map(queue.map(item => [item.id, item]))
+  if (!byId.has(savedCurrentId)) return null
+  const known = new Set(savedIds)
+  const ordered = savedIds.flatMap(id => byId.get(id) ?? [])
+  const added = queue.filter(item => !item.id || !known.has(item.id))
+  const resumed = [...ordered, ...added]
+  return { queue: resumed, index: resumed.findIndex(item => item.id === savedCurrentId) }
+}
+
+/**
  * Merge per-collection item lists into one, dropping excluded items and items
  * that live in more than one of the selected collections.
  */
