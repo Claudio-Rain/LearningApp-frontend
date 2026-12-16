@@ -246,7 +246,10 @@ export interface DeadlinePlan {
   daysLeft: number
   /** Revisions a day needed to finish by the deadline (rounded up). */
   perDay: number
-  /** Revisions a day on average since the first revision, rest days included. */
+  /**
+   * Revisions a day over the last PACE_WINDOW_DAYS (or since the first revision,
+   * if that is more recent), rest days included.
+   */
   pace: number
   /** Day of the first revision; null before any study. */
   studySince: Date | null
@@ -255,8 +258,15 @@ export interface DeadlinePlan {
 }
 
 /**
+ * How far back "your pace" looks. Averaging since the very first revision let an
+ * old long break drag the pace down for good (user, 2026-12-16: "está contando
+ * parones muy heavies"); two weeks still counts this week's rest days honestly.
+ */
+export const PACE_WINDOW_DAYS = 14
+
+/**
  * What finishing `remaining` revisions by `deadline` asks of each day, next to
- * your average day since you started studying and where that pace lands you.
+ * your recent average day and where that pace lands you.
  */
 export function deadlinePlan(
   remaining: number,
@@ -269,7 +279,10 @@ export function deadlinePlan(
   const first = logs.reduce<string | null>((min, l) => (!min || l.created_at < min ? l.created_at : min), null)
   const studySince = first ? startOfDay(parseISO(first)) : null
   const daysStudying = studySince ? differenceInCalendarDays(today, studySince) + 1 : 0
-  const pace = daysStudying ? logs.length / daysStudying : 0
+  const windowDays = Math.min(PACE_WINDOW_DAYS, daysStudying)
+  const windowStart = addDays(startOfDay(today), 1 - windowDays)
+  const recent = logs.filter(l => parseISO(l.created_at) >= windowStart).length
+  const pace = windowDays ? recent / windowDays : 0
   const finishAtPace = pace > 0 ? addDays(startOfDay(today), Math.ceil(remaining / pace) - 1) : null
   return { daysLeft, perDay, pace, studySince, finishAtPace }
 }

@@ -242,13 +242,22 @@ describe('deadlinePlan', () => {
     expect(plan.finishAtPace).toBeNull()
   })
 
-  it('averages the pace over every day since the first revision, rest days included', () => {
-    // 34 revisions, Mar 15 → Mar 31 is 17 days: 2 a day
-    const logs = Array.from({ length: 34 }, (_, i) => log(`c${i}`, 0.1, i ? 20 : 15))
+  it('averages a young history over every day since the first revision, rest days included', () => {
+    // 20 revisions, Mar 22 → Mar 31 is 10 days: 2 a day
+    const logs = Array.from({ length: 20 }, (_, i) => log(`c${i}`, 0.1, i ? 28 : 22))
     const plan = deadlinePlan(20, new Date(2026, 3, 30), logs, today)
-    expect(plan.studySince).toEqual(new Date(2026, 2, 15))
+    expect(plan.studySince).toEqual(new Date(2026, 2, 22))
     expect(plan.pace).toBe(2)
     expect(plan.finishAtPace).toEqual(new Date(2026, 3, 9))
+  })
+
+  it('only looks at the last two weeks, so an old long break stops dragging the pace down', () => {
+    // 5 revisions in early February, then a long break, then 28 in the last 14 days (Mar 18 → 31)
+    const old = Array.from({ length: 5 }, (_, i) => ({ ...log(`o${i}`, 0.1, 1), created_at: new Date(2026, 1, 1, 12).toISOString() }))
+    const recent = Array.from({ length: 28 }, (_, i) => log(`r${i}`, 0.1, 25))
+    const plan = deadlinePlan(20, new Date(2026, 3, 30), [...old, ...recent], today)
+    expect(plan.studySince).toEqual(new Date(2026, 1, 1))
+    expect(plan.pace).toBe(2)
   })
 
   it('asks for everything at once when the deadline has passed', () => {
