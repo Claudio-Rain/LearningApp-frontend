@@ -13,6 +13,7 @@ import {
   cardsOverTime,
   revisionsToMaster,
   hardestCards,
+  cardsInTier,
   deadlinePlan
 } from '@/views/studyProgress/aggregation'
 
@@ -179,9 +180,9 @@ describe('what to study next', () => {
   ]
   const progressRows = [progress('a', 0.9), progress('b', 0.1), progress('c', 0.05), progress('d', 0.95)]
 
-  it('ranks collections by how little is known, skipping fully known ones', () => {
+  it('ranks collections by how little is mastered, skipping fully mastered ones', () => {
     const cols = [{ id: 'c1', title: 'One' }, { id: 'c2', title: 'Two' }, { id: 'c3', title: 'Three' }, { id: 'c4', title: 'Empty' }]
-    expect(weakestCollections(cols, items, progressRows).map(c => [c.id, c.known])).toEqual([
+    expect(weakestCollections(cols, items, progressRows).map(c => [c.id, c.mastered])).toEqual([
       ['c2', 0],
       ['c1', 0.5],
     ])
@@ -189,6 +190,12 @@ describe('what to study next', () => {
 
   it('lists studied cards below good, weakest first', () => {
     expect(hardestCards(progressRows, items).map(c => c.id)).toEqual(['c', 'b'])
+  })
+  it('lists the cards of one tier, weakest first, so "Good 5" can show which five', () => {
+    const rows = [progress('a', 0.6), progress('b', 0.74), progress('c', 0.5), progress('d', 0.95)]
+    expect(cardsInTier(rows, items, 'good').map(c => [c.id, c.strength])).toEqual([['c', 0.5], ['a', 0.6], ['b', 0.74]])
+    expect(cardsInTier(rows, items, 'mastered').map(c => c.id)).toEqual(['d'])
+    expect(cardsInTier(rows, items, 'weak')).toEqual([])
   })
 })
 

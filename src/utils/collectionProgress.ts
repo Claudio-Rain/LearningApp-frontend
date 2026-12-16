@@ -33,10 +33,13 @@ export function sumTierCounts(all: readonly (TierCounts | undefined)[]): TierCou
 
 export const totalOf = (counts: TierCounts) => STRENGTH_TIERS.reduce((n, tier) => n + counts[tier], 0)
 
-/** Share of the items known well (good or mastered), 0..1; null when there are none. */
-export function knownShare(counts: TierCounts): number | null {
+/**
+ * Share of the items mastered, 0..1; null when there are none. Only mastered
+ * counts: "100%" has to mean every card is mastered, not "good or better".
+ */
+export function masteredShare(counts: TierCounts): number | null {
   const total = totalOf(counts)
-  return total ? (counts.good + counts.mastered) / total : null
+  return total ? counts.mastered / total : null
 }
 
 /** "New 10 · Weak 2 · Good 4", skipping empty tiers, for a tooltip. */

@@ -8,14 +8,14 @@
   <section class="study-next">
     <div class="panel">
       <h2 class="panel__title">Weakest collections</h2>
-      <p class="panel__sub">Least of it known well — start here</p>
+      <p class="panel__sub">Least of it mastered — start here</p>
       <ul v-if="collections.length" class="rows">
         <li v-for="c in collections" :key="c.id" class="row">
           <div class="row__main">
             <div class="row__title">{{ c.title }}</div>
             <div class="row__meta">
-              <div class="mini-bar"><div class="mini-bar__fill" :style="{ width: `${Math.round(c.known * 100)}%` }" /></div>
-              <span>{{ Math.round(c.known * 100) }}% of {{ c.items }}</span>
+              <div class="mini-bar"><div class="mini-bar__fill" :style="{ width: `${Math.round(c.mastered * 100)}%` }" /></div>
+              <span>{{ Math.round(c.mastered * 100) }}% of {{ c.items }}</span>
             </div>
           </div>
           <v-btn
@@ -30,7 +30,7 @@
           </v-btn>
         </li>
       </ul>
-      <p v-else class="panel__empty">Every collection here is known well. 🎉</p>
+      <p v-else class="panel__empty">Every collection here is mastered. 🎉</p>
     </div>
 
     <div class="panel">

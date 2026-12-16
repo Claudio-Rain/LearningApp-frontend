@@ -70,9 +70,9 @@
           class="progress-ring"
           viewBox="0 0 20 20"
           role="img"
-          :aria-label="`${progressOf(item)!.known}% known`"
+          :aria-label="`${progressOf(item)!.known}% mastered`"
         >
-          <title>{{ progressOf(item)!.known }}% known</title>
+          <title>{{ progressOf(item)!.known }}% mastered</title>
           <circle class="progress-ring__track" cx="10" cy="10" r="8" />
           <circle
             v-if="progressOf(item)!.known > 0"
@@ -312,7 +312,7 @@ import { isTouchScreen } from '@/utils/touch'
 import { isOverlayOpen, isTypingTarget, navAction, stepThrough } from '@/utils/keyboardNav'
 import type { Category, Collection } from '@/database/types'
 import { parentsOf, withSubCollections } from '@/utils/subCollections'
-import { knownShare, sumTierCounts, tierSummary, totalOf, type TierCounts } from '@/utils/collectionProgress'
+import { masteredShare, sumTierCounts, tierSummary, totalOf, type TierCounts } from '@/utils/collectionProgress'
 import {
   collectionRows,
   type CollectionRow,
@@ -433,12 +433,12 @@ const itemsTitle = (row: CollectionRow) =>
 const rowProgress = (row: CollectionRow) => {
   const ids = withSubCollections([row.id!], props.allCollections)
   const counts = sumTierCounts([...ids].map(id => props.progress.get(id)))
-  const known = Math.round((knownShare(counts) ?? 0) * 100)
+  const known = Math.round((masteredShare(counts) ?? 0) * 100)
   return {
     counts,
     total: totalOf(counts),
     known,
-    summary: `${tierSummary(counts)} — ${known}% known well (good or mastered)`,
+    summary: `${tierSummary(counts)} — ${known}% mastered`,
   }
 }
 const progressByRow = computed(() => new Map(rows.value.map(row => [row.id, rowProgress(row)])))

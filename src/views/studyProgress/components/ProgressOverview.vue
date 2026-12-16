@@ -7,11 +7,11 @@
   <section class="overview">
     <div class="overview__main">
       <div class="overview__headline">
-        <span class="overview__pct">{{ knownPct }}%</span>
-        <span class="overview__pct-label">known well</span>
+        <span class="overview__pct">{{ masteredPct }}%</span>
+        <span class="overview__pct-label">mastered</span>
       </div>
       <div class="overview__sub">
-        {{ known.toLocaleString() }} of {{ total.toLocaleString() }} cards are good or mastered
+        {{ tiers.mastered.toLocaleString() }} of {{ total.toLocaleString() }} cards are mastered
       </div>
 
       <div class="overview__bar" :title="barTitle">
@@ -24,11 +24,43 @@
         </template>
       </div>
       <div class="overview__legend">
-        <span v-for="tier in FILL_ORDER" :key="tier" class="overview__legend-item">
-          <i class="overview__dot" :style="{ background: `rgb(var(--v-theme-${STRENGTH_TIER_META[tier].bar}))` }" />
-          {{ STRENGTH_TIER_META[tier].label }} <b>{{ tiers[tier].toLocaleString() }}</b>
-        </span>
+        <template v-for="tier in FILL_ORDER" :key="tier">
+          <!-- Studied tiers open the list of their cards: "which ones are still only good?" -->
+          <button
+            v-if="tier !== 'new' && tiers[tier] > 0"
+            type="button"
+            class="overview__legend-item overview__legend-item--link"
+            :class="{ 'is-open': openTier === tier }"
+            :aria-expanded="openTier === tier"
+            :title="`Show the ${STRENGTH_TIER_META[tier].label.toLowerCase()} cards`"
+            @click="toggleTier(tier)"
+          >
+            <i class="overview__dot" :style="{ background: `rgb(var(--v-theme-${STRENGTH_TIER_META[tier].bar}))` }" />
+            {{ STRENGTH_TIER_META[tier].label }} <b>{{ tiers[tier].toLocaleString() }}</b>
+            <v-icon size="16">{{ openTier === tier ? 'mdi-chevron-up' : 'mdi-chevron-down' }}</v-icon>
+          </button>
+          <span v-else class="overview__legend-item">
+            <i class="overview__dot" :style="{ background: `rgb(var(--v-theme-${STRENGTH_TIER_META[tier].bar}))` }" />
+            {{ STRENGTH_TIER_META[tier].label }} <b>{{ tiers[tier].toLocaleString() }}</b>
+          </span>
+        </template>
       </div>
+
+      <ul v-if="openTier && openCards.length" class="tier-cards">
+        <li
+          v-for="card in openCards"
+          :key="card.id"
+          class="tier-cards__row"
+          role="button"
+          tabindex="0"
+          @click="emit('open-card', card)"
+          @keydown.enter="emit('open-card', card)"
+        >
+          <MathText class="tier-cards__title" :text="card.title" />
+          <span class="tier-cards__collection">{{ collectionTitle(card.collectionId) }}</span>
+          <span class="tier-cards__pct">{{ Math.round(card.strength * 100) }}%</span>
+        </li>
+      </ul>
     </div>
 
     <div class="overview__side">
@@ -88,8 +120,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { format, parseISO } from 'date-fns'
-import { STRENGTH_TIERS, STRENGTH_TIER_META, type StrengthTier } from '@/utils/strength'
-import type { DeadlinePlan } from '../aggregation'
+import { STRENGTH_TIERS, STRENGTH_TIER_META, type ScoredTier, type StrengthTier } from '@/utils/strength'
+import MathText from '@/shared/components/MathText.vue'
+import type { DeadlinePlan, HardCard } from '../aggregation'
 
 const props = defineProps<{
   tiers: Record<StrengthTier, number>
@@ -100,9 +133,20 @@ const props = defineProps<{
   /** `yyyy-MM-dd` the goal should be reached by. */
   deadline: string
   plan: DeadlinePlan
+  /** The studied cards of each tier, weakest first, listed when its legend entry is clicked. */
+  cardsByTier: Record<ScoredTier, HardCard[]>
+  collectionTitle: (collectionId: string) => string
 }>()
 
-const emit = defineEmits<{ 'update:deadline': [value: string] }>()
+const emit = defineEmits<{ 'update:deadline': [value: string]; 'open-card': [card: HardCard] }>()
+
+const openTier = ref<ScoredTier | null>(null)
+const toggleTier = (tier: StrengthTier) => {
+  if (tier === 'new') return
+  openTier.value = openTier.value === tier ? null : tier
+}
+const openCards = computed(() => (openTier.value ? props.cardsByTier[openTier.value] : []))
+
 
 const todayIso = format(new Date(), 'yyyy-MM-dd')
 const deadlineDate = computed(() => parseISO(props.deadline))
@@ -134,7 +178,6 @@ const onPick = (e: Event) => {
 const FILL_ORDER = [...STRENGTH_TIERS].reverse()
 
 const total = computed(() => STRENGTH_TIERS.reduce((n, t) => n + props.tiers[t], 0))
-const known = computed(() => props.tiers.good + props.tiers.mastered)
 const allMastered = computed(() => total.value > 0 && props.tiers.mastered === total.value)
 // What's left: revisions when there's enough history to project them, else cards.
 const left = computed(() =>
@@ -142,7 +185,7 @@ const left = computed(() =>
     ? { value: props.remaining.toLocaleString(), unit: 'revisions' }
     : { value: (total.value - props.tiers.mastered).toLocaleString(), unit: 'cards' }
 )
-const knownPct = computed(() => (total.value ? Math.round((known.value / total.value) * 100) : 0))
+const masteredPct = computed(() => (total.value ? Math.round((props.tiers.mastered / total.value) * 100) : 0))
 
 const barTitle = computed(() =>
   FILL_ORDER.map(t => `${STRENGTH_TIER_META[t].label} ${props.tiers[t]}`).join(' · ')
@@ -214,6 +257,67 @@ const barTitle = computed(() =>
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.overview__legend-item--link {
+  padding: 2px 8px 2px 6px;
+  margin: -2px -8px -2px -6px;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.overview__legend-item--link:hover,
+.overview__legend-item--link.is-open {
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.tier-cards {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.tier-cards__row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 4px;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.06);
+  cursor: pointer;
+}
+
+.tier-cards__row:hover {
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.tier-cards__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tier-cards__collection {
+  flex: 0 1 auto;
+  max-width: 40%;
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-surface), 0.75);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tier-cards__pct {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .overview__legend-item b {

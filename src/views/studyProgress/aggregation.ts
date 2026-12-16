@@ -7,7 +7,7 @@ import {
   startOfDay
 } from 'date-fns'
 import type { AttemptLog, CardProgress, LearningItem } from '@/database/types'
-import { knownShare, tierCountsByCollection, totalOf } from '@/utils/collectionProgress'
+import { masteredShare, tierCountsByCollection, totalOf } from '@/utils/collectionProgress'
 import {
   SCORED_TIERS,
   STRENGTH_THRESHOLDS,
@@ -367,14 +367,14 @@ export interface WeakCollection {
   id: string
   title: string
   items: number
-  /** 0..1 share of items known well (good or mastered). */
-  known: number
+  /** 0..1 share of items mastered. */
+  mastered: number
 }
 
 /**
- * The collections with the lowest share of items known well, weakest first.
+ * The collections with the lowest share of items mastered, weakest first.
  * Only collections holding items count (a parent's items live in its
- * sub-collections), and fully known ones are left out — nothing to do there.
+ * sub-collections), and fully mastered ones are left out — nothing to do there.
  */
 export function weakestCollections(
   collections: readonly { id?: string; title: string }[],
@@ -387,11 +387,11 @@ export function weakestCollections(
   return collections
     .flatMap(c => {
       const tiers = c.id ? counts.get(c.id) : undefined
-      const known = tiers ? knownShare(tiers) : null
-      if (!tiers || known === null || known >= 1) return []
-      return [{ id: c.id!, title: c.title, items: totalOf(tiers), known }]
+      const mastered = tiers ? masteredShare(tiers) : null
+      if (!tiers || mastered === null || mastered >= 1) return []
+      return [{ id: c.id!, title: c.title, items: totalOf(tiers), mastered }]
     })
-    .sort((a, b) => a.known - b.known || b.items - a.items)
+    .sort((a, b) => a.mastered - b.mastered || b.items - a.items)
     .slice(0, limit)
 }
 
@@ -401,6 +401,25 @@ export interface HardCard {
   title: string
   /** 0..1 */
   strength: number
+}
+
+/**
+ * The studied cards in one tier, weakest first — what the overview lists when
+ * a tier in its legend is clicked ("which 5 are still only good?").
+ */
+export function cardsInTier(
+  progress: readonly CardProgress[],
+  items: readonly LearningItem[],
+  tier: ScoredTier
+): HardCard[] {
+  const byId = new Map(items.map(i => [i.id, i]))
+  return progress
+    .filter(p => strengthTier(p.strength_score) === tier && byId.has(p.learning_item_id))
+    .sort((a, b) => a.strength_score - b.strength_score)
+    .map(p => {
+      const item = byId.get(p.learning_item_id)!
+      return { id: item.id!, collectionId: item.collectionId, title: item.title, strength: p.strength_score }
+    })
 }
 
 /** Studied cards not yet learned (below 'good'), weakest first. */

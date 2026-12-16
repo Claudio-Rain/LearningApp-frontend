@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { knownShare, sumTierCounts, tierCountsByCollection, tierSummary, totalOf } from '@/utils/collectionProgress'
+import { masteredShare, sumTierCounts, tierCountsByCollection, tierSummary, totalOf } from '@/utils/collectionProgress'
 
 const items = [
   { id: 'a', collectionId: 'c1' },
@@ -26,9 +26,9 @@ describe('collection progress', () => {
     expect(total.new).toBe(2)
   })
 
-  it('gives the share known well, or null for an empty collection', () => {
-    expect(knownShare(byCollection.get('c1')!)).toBeCloseTo(1 / 3)
-    expect(knownShare(sumTierCounts([]))).toBeNull()
+  it('gives the share mastered (good does not count), or null for an empty collection', () => {
+    expect(masteredShare(byCollection.get('c1')!)).toBeCloseTo(1 / 3)
+    expect(masteredShare(sumTierCounts([]))).toBeNull()
   })
 
   it('summarises the non-empty tiers', () => {

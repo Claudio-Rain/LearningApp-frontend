@@ -28,7 +28,10 @@
         :remaining="stats.projectedAttemptsToFinish"
         :deadline="deadline"
         :plan="plan"
+        :cards-by-tier="cardsByTier"
+        :collection-title="collectionTitle"
         @update:deadline="setDeadline"
+        @open-card="openCard"
       />
 
       <!-- 2. What should I study? -->
@@ -121,9 +124,11 @@ import StudyNext from './studyProgress/components/StudyNext.vue'
 import ShareProgressButton from './studyProgress/components/ShareProgressButton.vue'
 import { progressSnapshot } from './studyProgress/progressSnapshot'
 import { useProgressData } from './studyProgress/composables/useProgressData'
+import { SCORED_TIERS, type ScoredTier } from '@/utils/strength'
 import {
   deadlinePlan,
   hardestCards,
+  cardsInTier,
   newCardCount,
   recentLogs,
   strengthBuckets,
@@ -163,6 +168,13 @@ const weakCollections = computed(() =>
   weakestCollections(selectedCollections.value, chartData.value.items, chartData.value.progress)
 )
 const hardCards = computed(() => hardestCards(chartData.value.progress, chartData.value.items))
+const cardsByTier = computed(() =>
+  Object.fromEntries(
+    SCORED_TIERS.map(tier => [tier, cardsInTier(chartData.value.progress, chartData.value.items, tier)])
+  ) as Record<ScoredTier, HardCard[]>
+)
+// The card's own collection, so "Good 5" says where each of the five lives.
+const collectionTitle = (id: string) => selectableCollections.value.find(c => c.id === id)?.title ?? ''
 
 // The finish-by date, remembered per selection of collections (Persian and
 // Calculus each keep their own; so does "Persian + Calculus"). Until one is
