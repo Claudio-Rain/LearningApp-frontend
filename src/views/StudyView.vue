@@ -132,7 +132,7 @@ import { useSwipeNav } from './study/composables/useSwipeNav'
 
 const route = useRoute()
 const router = useRouter()
-const { studyViewCollectionIds } = useStudyViewCollection()
+const { studyViewCollectionIds, setStudyViewCollectionIds } = useStudyViewCollection()
 // A route id (single or comma-separated) wins; otherwise fall back to the
 // selection stored by Study Options. Computed because Vue Router reuses this
 // component when only the :id param changes.
@@ -144,6 +144,14 @@ const collectionIds = computed<string[]>(() => {
 watch(collectionIds, ids => { if (route.name === 'study') rememberLastStudy(ids.filter(Boolean)) }, { immediate: true })
 
 const session = useStudySession(collectionIds)
+// Study Options follows what you study: once a deck has loaded (so it exists),
+// it becomes the Study View selection, instead of an old fixed pick.
+watch(session.collections, found => {
+  if (route.name !== 'study' || !found.length) return
+  const ids = collectionIds.value
+  const same = ids.length === studyViewCollectionIds.value.length && ids.every(id => studyViewCollectionIds.value.includes(id))
+  if (!same) setStudyViewCollectionIds([...ids])
+})
 const {
   learningItems,
   studyQueue,
