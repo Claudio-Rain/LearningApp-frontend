@@ -5,8 +5,14 @@
          card keeps one key, so the Transition never runs: turning its CSS off
          instead (css=false on an out-in Transition) broke Vue's patching and
          left Study stuck on the second card. -->
+    <!-- The card, and its draw pad when it has one: beside the question on a
+         wide screen (drawing with a mouse at mid-height, not at the bottom),
+         under it on a phone. -->
+    <!-- The whole stage turns the card, not just the card's text: with a pad the
+         card is only as big as its content. The pad stops its own clicks. -->
+    <div class="stage" :class="{ 'stage--pad': hasPad }" @click="emit('flip')">
     <Transition name="card-swap" mode="out-in">
-    <div :key="smooth ? item.id : 'card'" class="flashcard" :class="{ flipped, 'flashcard--fit': hasPad }" @click="emit('flip')">
+    <div :key="smooth ? item.id : 'card'" class="flashcard" :class="{ flipped, 'flashcard--fit': hasPad }">
       <!-- Front (question) -->
       <div class="card-side front">
         <div class="card-content">
@@ -28,10 +34,11 @@
     </div>
     </Transition>
 
-    <!-- Cards marked with a drawPad (Persian short words) get a pad under the
-         card to write the answer by hand. It stays once the card is turned, to
-         compare; keyed by card, so the next one starts blank. -->
+    <!-- Cards marked with a drawPad (Persian short words) get a pad to write
+         the answer by hand. It stays once the card is turned, to compare;
+         keyed by card, so the next one starts blank. -->
     <DrawPad v-if="hasPad" :key="item.id" class="study-pad" />
+    </div>
 
     <!-- Always laid out, only hidden on the question: when it came and went,
          the card above changed height and its centred question jumped. Under a
@@ -124,20 +131,33 @@ const hasPad = computed(() => !!props.item.content?.content?.some(n => n.type ==
 }
 
 .rating-buttons,
-.jump-row,
-.study-pad {
+.jump-row {
   width: calc(100% - 2 * var(--side-gap));
   max-width: var(--content-max);
 }
 
-/* With a pad, the card is only as tall as its content and the card + pad pair
-   sits centred in the room above the ratings, so you write right under the
-   question instead of at the bottom of the screen. Both sides share one grid
-   cell, so the card is as tall as the taller side and never jumps on flip. */
+/* Holds the card (and pad); without a pad it is just the card, filling the room. */
+.stage {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* With a pad, the card is only as tall as its content and card + pad sit
+   centred together. Both sides share one grid cell, so the card is as tall as
+   the taller side and never jumps on flip. */
+.stage--pad {
+  justify-content: center;
+  gap: 8px;
+}
+
 .flashcard--fit {
   flex: 0 1 auto;
   min-height: 0;
-  margin-top: auto;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
 }
@@ -149,9 +169,99 @@ const hasPad = computed(() => !!props.item.content?.content?.some(n => n.type ==
   min-height: 0;
 }
 
-.study-pad {
+.stage--pad .study-pad {
+  width: calc(100% - 2 * var(--side-gap));
   max-width: 600px;
-  margin-bottom: auto;
+}
+
+/* The answer of a pad card is one column: table and pictures share one width,
+   so their edges line up, and the table's columns fit what they hold (a
+   one-letter column stays narrow, the description gets the room). */
+.stage--pad .back .card-content > * {
+  width: 100%;
+  max-width: 560px;
+}
+
+.stage--pad .back .card-content :deep(table) {
+  table-layout: auto;
+}
+
+/* The word on its own line is Persian, so it lined up right, far from its
+   transliteration; here it heads the answer on the left, like a dictionary
+   entry. (Only paragraphs: tables keep their own direction.) */
+.stage--pad .back .card-content :deep(.ProseMirror > p) {
+  text-align: left;
+}
+
+.stage--pad .back .card-content :deep(img) {
+  display: block;
+  width: 100%;
+  margin: 12px 0 0;
+}
+
+/* A quiet scrollbar that shows only under the mouse, and the answer fading out
+   above the ratings instead of being cut. */
+.stage--pad .card-content {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.stage--pad .card-content:hover {
+  scrollbar-color: rgba(var(--v-theme-on-surface), 0.25) transparent;
+}
+
+.stage--pad .back .card-content {
+  padding-bottom: 32px;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+}
+
+/* Wide screens: question on the left, a big pad on the right at mid-height. */
+@media (min-width: 1000px) {
+  /* Nothing moves when the card turns: the card fills the row's height, the
+     pad sits at its middle, and the ratings' room is kept on the question side
+     too (only invisible), so the row doesn't shrink when they appear. */
+  .stage--pad {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 32px;
+    max-width: var(--content-max);
+    padding-inline: var(--side-gap);
+  }
+
+  .stage--pad .flashcard--fit {
+    flex: 1 1 0;
+    width: auto;
+  }
+
+  .ratings.ratings--collapsed {
+    display: flex;
+  }
+
+  /* One left edge for the question, its picture and the answer below it. */
+  .stage--pad .title-display {
+    margin: auto 0;
+    text-align: left;
+  }
+
+  .stage--pad .title-display--rich :deep(img) {
+    margin-inline: 0;
+  }
+
+  /* Room between the text and the card's scrollbar on the answer side. */
+  .stage--pad .flashcard--fit .card-content {
+    padding-inline: 0 20px;
+  }
+
+  /* The same size on both sides, so a drawing is never cut when the card turns,
+     and narrow enough to leave the answer (tables, pictures) most of the row. */
+  .stage--pad .study-pad {
+    flex: 0 0 min(38%, 440px);
+    align-self: center;
+    width: auto;
+    max-width: none;
+    height: min(380px, 100%);
+    margin: 0;
+  }
 }
 
 .flashcard {
