@@ -49,6 +49,12 @@ export function usePresentation({ item, flipped, held, flip, next }: Options) {
   let elapsed = 0
   let last = 0
   let frame = 0
+  // When the last flip / next was asked for; until the card or side changes,
+  // it isn't asked again. Going past the last card reloads the deck, which
+  // takes a moment: asking every frame meanwhile piled up dozens of reloads
+  // and left the presentation stuck on the last card.
+  let movedAt = 0
+  const MOVE_RETRY_MS = 5000
 
   const phase = computed<PresentationPhase>(() => (flipped.value ? 'answer' : 'question'))
   /** Milliseconds the side on screen stays. */
@@ -75,6 +81,8 @@ export function usePresentation({ item, flipped, held, flip, next }: Options) {
     if (held.value || document.hidden || !item.value) return
     elapsed += delta
     if (elapsed < duration.value) return
+    if (movedAt && now - movedAt < MOVE_RETRY_MS) return
+    movedAt = now
     // flip / next change the card or its side, and the watcher below starts the new phase.
     if (phase.value === 'question') flip()
     else next()
@@ -83,6 +91,7 @@ export function usePresentation({ item, flipped, held, flip, next }: Options) {
   // A new card, or a side turned by hand or by the timer: its phase starts over.
   watch([() => item.value?.id, flipped], () => {
     elapsed = 0
+    movedAt = 0
     restartRing()
   })
   // A pace change mid-side, or coming back to the tab: line the ring up again.

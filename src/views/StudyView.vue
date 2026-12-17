@@ -213,12 +213,17 @@ const closeTopPanel = () => {
 
 // --- Timer and navigation --------------------------------------------------
 
-/** Reload the queue from the store and start again from the first card. */
-const restartSession = async () => {
-  await session.restart()
-  // currentIndex may already be 0, so its watcher won't restart the timer.
-  startCardTimer()
-}
+/**
+ * Reload the queue from the store and start again from the first card. A
+ * restart already under way is joined, not repeated: each one reads every card.
+ */
+let restarting: Promise<void> | null = null
+const restartSession = (): Promise<void> =>
+  (restarting ??= (async () => {
+    await session.restart()
+    // currentIndex may already be 0, so its watcher won't restart the timer.
+    startCardTimer()
+  })().finally(() => { restarting = null }))
 
 const next = async () => {
   if (!session.advance()) await restartSession()
