@@ -3,7 +3,7 @@ import { useRouter } from 'vue-router'
 import { formatISO, parseISO, isToday } from 'date-fns'
 import {
   getCollections,
-  getAllLearningItems,
+  getLearningItemsIn,
   getAllCardProgress,
   getAllAttemptLogs,
   createAttemptLog,
@@ -114,7 +114,7 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     }
 
     studiedIds.value = withSubCollections(collectionIds.value, allCollections)
-    const items = (await getAllLearningItems()).filter(i => studiedIds.value.has(i.collectionId))
+    const items = await getLearningItemsIn(studiedIds.value)
     learningItems.value = mergeCollectionItems([items], excludedItemIds.value)
 
     const progressMap = new Map<string, CardProgress>()
@@ -140,7 +140,7 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     if (!collectionIds.value.length) return
     const allCollections = await getCollections()
     studiedIds.value = withSubCollections(collectionIds.value, allCollections)
-    const items = (await getAllLearningItems()).filter(i => studiedIds.value.has(i.collectionId))
+    const items = await getLearningItemsIn(studiedIds.value)
     const fresh = mergeCollectionItems([items], excludedItemIds.value)
 
     const progressMap = new Map<string, CardProgress>()

@@ -1,7 +1,7 @@
 import { formatISO } from 'date-fns'
 import type { JSONContent } from '@tiptap/vue-3'
 import type { ItemLabelPatch, LearningItem } from '../types'
-import { BY_COLLECTION, dbPromise, LEARNING_ITEMS_STORE } from './db'
+import { BY_COLLECTION, COLLECTIONS_STORE, dbPromise, LEARNING_ITEMS_STORE } from './db'
 
 /** One collection's items, read through the collectionId index. */
 export async function getLearningItems(collectionId: string): Promise<LearningItem[]> {
@@ -17,6 +17,31 @@ export async function getLearningItem(id: string): Promise<LearningItem | undefi
 
 export async function getAllLearningItems(): Promise<LearningItem[]> {
   return (await dbPromise).getAll(LEARNING_ITEMS_STORE)
+}
+
+/** Several collections' items, each read through the collectionId index. */
+export async function getLearningItemsIn(collectionIds: Iterable<string>): Promise<LearningItem[]> {
+  const tx = (await dbPromise).transaction(LEARNING_ITEMS_STORE)
+  const index = tx.store.index(BY_COLLECTION)
+  const lists = await Promise.all([...collectionIds].map(id => index.getAll(id)))
+  await tx.done
+  return lists.flat()
+}
+
+/**
+ * Which item sits in which collection, without reading any item's content:
+ * only the index keys. Counts and progress need nothing more, and reading
+ * every whole card (audio included) took seconds on an iPhone and held up
+ * the first screen and every sync.
+ */
+export async function getItemRefs(): Promise<{ id: string; collectionId: string }[]> {
+  const db = await dbPromise
+  const tx = db.transaction([COLLECTIONS_STORE, LEARNING_ITEMS_STORE])
+  const collectionIds = (await tx.objectStore(COLLECTIONS_STORE).getAllKeys()) as string[]
+  const index = tx.objectStore(LEARNING_ITEMS_STORE).index(BY_COLLECTION)
+  const ids = await Promise.all(collectionIds.map(c => index.getAllKeys(c)))
+  await tx.done
+  return collectionIds.flatMap((collectionId, i) => ids[i]!.map(id => ({ id: id as string, collectionId })))
 }
 
 export async function addLearningItem(item: LearningItem): Promise<IDBValidKey> {

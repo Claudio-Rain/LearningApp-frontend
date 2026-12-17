@@ -48,6 +48,8 @@ export {
   getLearningItem,
   getLearningItems,
   getAllLearningItems,
+  getLearningItemsIn,
+  getItemRefs,
   updateCollection,
   updateLearningItem,
   updateLearningItemTitle,

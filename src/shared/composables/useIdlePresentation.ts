@@ -1,7 +1,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import type { Router } from 'vue-router'
 import { LAST_STUDY_KEY, useStudyViewCollection } from './useStudyViewCollection'
-import { getAllCardProgress, getAllLearningItems, getCollections, getLearningItem } from '@/database'
+import { getAllCardProgress, getItemRefs, getCollections, getLearningItem } from '@/database'
 import { toCode } from '@/router/shortIds'
 
 /*
@@ -130,7 +130,7 @@ export function useIdlePresentation(router: Router): void {
     const collectionId = await lastStudiedCollection()
     if (collectionId) return router.push({ name: 'study', params: { id: toCode(collectionId) }, query })
     if (studyViewCollectionIds.value.length) return router.push({ name: 'study', query })
-    const any = (await getAllLearningItems())[0]?.collectionId
+    const any = (await getItemRefs())[0]?.collectionId
     if (any) return router.push({ name: 'study', params: { id: toCode(any) }, query })
     console.info('[idle] not presenting: no cards on this device')
   }

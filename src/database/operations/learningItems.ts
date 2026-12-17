@@ -6,7 +6,7 @@ import { itemCountFixes } from '../sync/itemCounts'
 
 // Local-only correction (syncStatus is kept, nothing is pushed): see itemCountFixes.
 export async function fixItemCounts() {
-  const fixes = itemCountFixes(await local.getCollections(), await local.getAllLearningItems())
+  const fixes = itemCountFixes(await local.getCollections(), await local.getItemRefs())
   for (const col of fixes) await local.updateCollection(col)
 }
 

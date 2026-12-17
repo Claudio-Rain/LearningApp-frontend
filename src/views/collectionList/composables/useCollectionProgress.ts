@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { getAllCardProgress, getAllLearningItems } from '@/database'
+import { getAllCardProgress, getItemRefs } from '@/database'
 import { tierCountsByCollection, type TierCounts } from '@/utils/collectionProgress'
 
 /**
@@ -11,7 +11,7 @@ export function useCollectionProgress() {
   const tiersByCollection = ref(new Map<string, TierCounts>())
 
   const loadProgress = async () => {
-    const [items, progress] = await Promise.all([getAllLearningItems(), getAllCardProgress()])
+    const [items, progress] = await Promise.all([getItemRefs(), getAllCardProgress()])
     const strength = new Map(progress.map(p => [p.learning_item_id, p.strength_score]))
     tiersByCollection.value = tierCountsByCollection(items, strength)
   }
