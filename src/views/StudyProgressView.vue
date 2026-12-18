@@ -78,6 +78,13 @@
           subtitle="Revisions by day and hour, last 30 days — brighter means more"
           :empty-text="noRecentStudy"
         >
+          <template v-if="pace" #actions>
+            <div class="study-pace">
+              <span class="study-pace__value">{{ pace.perHour }}</span>
+              <span class="study-pace__unit">revisions / hour</span>
+              <span v-if="pace.bestPerHour" class="study-pace__best">best session {{ pace.bestPerHour }}</span>
+            </div>
+          </template>
           <div ref="studyHeatmapChartRef" class="chart chart-heatmap"></div>
         </ChartCard>
 
@@ -132,6 +139,7 @@ import {
   newCardCount,
   recentLogs,
   strengthBuckets,
+  studyPace,
   tierCountsWithNew,
   weakestCollections,
   type HardCard
@@ -220,6 +228,9 @@ const noRecentStudy = computed(() => {
     : 'No study in the last 30 days — this fills in as you study'
 })
 
+// Revisions per hour of actual study over the heatmap's 30 days.
+const pace = computed(() => studyPace(recentLogs(chartData.value.logs, startOfDay(subDays(new Date(), 29)))))
+
 const goToStudy = (collectionId: string) => {
   setStudyViewCollectionIds([collectionId])
   router.push({ name: 'study', params: { id: collectionId } })
@@ -307,6 +318,34 @@ onUnmounted(() => ctx.registry.destroyAll())
 </script>
 
 <style scoped>
+.study-pace {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  flex-shrink: 0;
+}
+
+.study-pace__value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.study-pace__unit {
+  font-size: 14px;
+  color: rgba(var(--v-theme-on-surface), 0.8);
+}
+
+.study-pace__best {
+  font-size: 13px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-primary), 0.14);
+  color: rgb(var(--v-theme-on-surface));
+}
+
 .progress-view {
   min-height: 100vh;
   padding-bottom: 48px;

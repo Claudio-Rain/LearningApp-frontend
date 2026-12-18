@@ -374,6 +374,57 @@ export function recentLogs(logs: AttemptLog[], cutoff: Date): AttemptLog[] {
   return logs.filter(log => isoTime(log.created_at) >= from)
 }
 
+/** A gap longer than this between two revisions is a break, not study time. */
+const PACE_BREAK_MS = 5 * 60_000
+/** Sessions shorter than this many revisions are too noisy to be a "best". */
+const PACE_MIN_SESSION = 10
+
+export interface StudyPace {
+  /** Revisions per hour of active study, across all the logs given. */
+  perHour: number
+  /** The fastest session of at least PACE_MIN_SESSION revisions, if any. */
+  bestPerHour?: number
+}
+
+/**
+ * How fast revisions go while studying: only the time between revisions that
+ * are at most 5 minutes apart counts, so breaks and other days don't dilute it.
+ * Undefined when there is no active time to measure.
+ */
+export function studyPace(logs: readonly AttemptLog[]): StudyPace | undefined {
+  const times = logs.map(log => isoTime(log.created_at)).sort((a, b) => a - b)
+  let activeMs = 0
+  let revisions = 0
+  let bestPerHour: number | undefined
+  let sessionMs = 0
+  let sessionGaps = 0
+  const closeSession = () => {
+    if (sessionGaps + 1 >= PACE_MIN_SESSION && sessionMs > 0) {
+      const pace = (sessionGaps / sessionMs) * 3_600_000
+      bestPerHour = Math.max(bestPerHour ?? 0, pace)
+    }
+    sessionMs = 0
+    sessionGaps = 0
+  }
+  for (let i = 1; i < times.length; i++) {
+    const gap = times[i]! - times[i - 1]!
+    if (gap > PACE_BREAK_MS) {
+      closeSession()
+      continue
+    }
+    activeMs += gap
+    revisions++
+    sessionMs += gap
+    sessionGaps++
+  }
+  closeSession()
+  if (activeMs <= 0) return undefined
+  return {
+    perHour: Math.round((revisions / activeMs) * 3_600_000),
+    bestPerHour: bestPerHour === undefined ? undefined : Math.round(bestPerHour)
+  }
+}
+
 // --- What to study next -------------------------------------------------------
 
 export interface WeakCollection {

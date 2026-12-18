@@ -14,7 +14,8 @@ import {
   revisionsToMaster,
   hardestCards,
   cardsInTier,
-  deadlinePlan
+  deadlinePlan,
+  studyPace
 } from '@/views/studyProgress/aggregation'
 
 const log = (itemId: string, ease: number, day: number): AttemptLog => ({
@@ -160,6 +161,29 @@ describe('recentLogs', () => {
   it('keeps logs at or after the cutoff', () => {
     const kept = recentLogs(logs, new Date('2026-03-02T10:00:00Z'))
     expect(kept).toEqual([logs[0], logs[3]])
+  })
+})
+
+describe('studyPace', () => {
+  const at = (minute: number, second = 0): AttemptLog => ({
+    learning_item_id: 'x',
+    ease_score: 3,
+    is_correct: true,
+    created_at: new Date(Date.UTC(2026, 2, 1, 10, minute, second)).toISOString()
+  })
+
+  it('counts only active time, skipping breaks over 5 minutes', () => {
+    // 10 revisions a minute apart, a 1-hour break, then 2 more 30 s apart.
+    const logs = [...Array.from({ length: 10 }, (_, i) => at(i)), at(70), at(70, 30)]
+    // 10 gaps in 9.5 active minutes.
+    expect(studyPace(logs)?.perHour).toBe(Math.round((10 / 9.5) * 60))
+    // Only the first session is long enough to be a "best".
+    expect(studyPace(logs)?.bestPerHour).toBe(60)
+  })
+
+  it('is undefined with no active time', () => {
+    expect(studyPace([at(0)])).toBeUndefined()
+    expect(studyPace([at(0), at(30)])).toBeUndefined()
   })
 })
 
