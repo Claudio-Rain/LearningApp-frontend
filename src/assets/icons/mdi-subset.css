@@ -299,6 +299,10 @@
   content: "\F020A";
 }
 
+.mdi-fit-to-screen-outline::before {
+  content: "\F18F5";
+}
+
 .mdi-flag-outline::before {
   content: "\F023D";
 }
@@ -385,6 +389,10 @@
 
 .mdi-information-outline::before {
   content: "\F02FD";
+}
+
+.mdi-keyboard-outline::before {
+  content: "\F097B";
 }
 
 .mdi-keyboard-return::before {

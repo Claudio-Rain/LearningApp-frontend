@@ -22,7 +22,8 @@ export default defineConfig({
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD_TIME }) })
       }
     },
-    vue(),
+    // <math-field> is MathLive's web component (the Study math sheet, MathSheet.vue).
+    vue({ template: { compilerOptions: { isCustomElement: tag => tag === 'math-field' } } }),
     vuetify(),
     // Installable web app that opens with no connection: a service worker keeps
     // every built file on the device (the cards themselves already live in

@@ -51,7 +51,8 @@ export function spokenCardNumber(said: string): number | null {
 const isTypingTarget = (target: EventTarget | null): boolean => {
   const el = target as HTMLElement | null
   if (el?.closest('.cm-editor')) return true
-  return el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA'
+  // MATH-FIELD: the Study math sheet (MathLive); its keys come out of a shadow root.
+  return el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || el?.tagName === 'MATH-FIELD'
 }
 
 /**

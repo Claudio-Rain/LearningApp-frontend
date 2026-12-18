@@ -37,7 +37,8 @@
     <!-- Cards marked with a drawPad (Persian short words) get a pad to write
          the answer by hand. It stays once the card is turned, to compare;
          keyed by card, so the next one starts blank. -->
-    <DrawPad v-if="hasPad" :key="item.id" class="study-pad" />
+    <WorkPad v-if="padMode === 'math' || padMode === 'chem'" :key="'w' + item.id" :mode="padMode" class="study-pad" />
+    <DrawPad v-else-if="hasPad" :key="item.id" class="study-pad" />
     </div>
 
     <!-- Always laid out, only hidden on the question: when it came and went,
@@ -84,6 +85,7 @@
 import TiptapDisplay from '@/shared/components/TiptapDisplay.vue'
 import MathText from '@/shared/components/MathText.vue'
 import DrawPad from '@/views/study/components/DrawPad.vue'
+import WorkPad from '@/views/study/components/WorkPad.vue'
 import { computed } from 'vue'
 import { EASE, RATING_BUTTONS } from '../ratings'
 import type { StudyItem } from '../types'
@@ -111,7 +113,10 @@ const onHover = (e: PointerEvent, over: boolean) => {
 
 const EMPTY_DOC = { type: 'doc', content: [] }
 
-const hasPad = computed(() => !!props.item.content?.content?.some(n => n.type === 'drawPad'))
+const padNode = computed(() => props.item.content?.content?.find(n => n.type === 'drawPad'))
+const hasPad = computed(() => !!padNode.value)
+/** 'math' / 'chem' get the typed sheet plus the canvas (WorkPad); else the canvas only. */
+const padMode = computed(() => (padNode.value?.attrs?.mode as string | undefined) ?? 'draw')
 </script>
 
 <style scoped>
