@@ -14,10 +14,13 @@
     >
       <CollectionItemHeader
         :title="collection?.title"
+        :crumbs="crumbs"
+        :compact="narrow"
         :is-clearing="isClearing"
         :clear-progress="clearProgress"
         :can-clear="learningItems.length > 0"
         :can-listen="audioItems.length > 0"
+        @back="goBack"
         @download-audio="downloadAudio"
         @add="handleAddLearningItem"
         @study="router.push({ name: 'study', params: { id: collectionId } })"
@@ -131,7 +134,9 @@ import { useCollectionItems } from './collectionItem/composables/useCollectionIt
 import { useAssistantActions } from './collectionItem/composables/useAssistantActions'
 import { useStudyHistoryReset } from './collectionItem/composables/useStudyHistoryReset'
 import { useSplitPane } from './collectionItem/composables/useSplitPane'
-import type { LearningItem } from '@/database/types'
+import type { Category, LearningItem } from '@/database/types'
+import { getCategories } from '@/database'
+import { setLastCollection } from '@/shared/lastCollection'
 import { useDeleteDialog } from '@/shared/composables/useDeleteDialog'
 import { useSyncChanges } from '@/shared/composables/useSyncChanges'
 
@@ -154,6 +159,32 @@ const { applyCreate, applyDelete, applyUpdate, applyLabels, applyMove, applyReor
 const { isClearing, progress: clearProgress, clear: clearStudyHistory } =
   useStudyHistoryReset(collection, learningItems)
 const { leftWidth, isDragging, startDrag } = useSplitPane()
+
+// The way back: the category (the collections list, filtered to it, with this
+// collection's row in view), then each parent collection, outermost first.
+setLastCollection(collectionId)
+const categories = ref<Category[]>([])
+getCategories().then(list => { categories.value = list }).catch(() => {})
+const crumbs = computed(() => {
+  const byId = new Map(allCollections.value.map(c => [c.id, c]))
+  const parents = []
+  for (let c = collection.value && byId.get(collection.value.parentId ?? ''); c; c = byId.get(c.parentId ?? ''))
+    parents.unshift(c)
+  const top = parents[0] ?? collection.value
+  const category = top?.categoryId ? categories.value.find(k => k.id === top.categoryId) : undefined
+  return [
+    category
+      ? { title: category.title, to: { name: 'collections', query: { category: category.id } } }
+      : { title: 'Collections', to: { name: 'collections' } },
+    ...parents.map(p => ({ title: p.title, to: { name: 'collectionView', params: { id: p.id } } }))
+  ]
+})
+
+// Phone back arrow: where one came from inside the app, else one level up.
+const goBack = () => {
+  if (window.history.state?.back) router.back()
+  else router.push(crumbs.value.at(-1)!.to)
+}
 
 // Cards with a spoken version (audio.mjs); the headphones play them in a row.
 const audioItems = computed(() => learningItems.value.filter(i => audioSrcOf(i.content)))

@@ -72,6 +72,7 @@
       :categories="categories"
       :progress="tiersByCollection"
       :add-collection-at="addCollectionAt"
+      :focus-id="focusId"
       @open="goToCollection"
       @study="goToStudy"
       @rename="handleRename"
@@ -92,7 +93,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { markAppReady } from '@/shared/appReady'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { getLastCollection } from '@/shared/lastCollection'
 import { useDisplay } from 'vuetify'
 import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollection'
 import CollectionListAssistant from '@/views/collectionList/components/CollectionListAssistant.vue'
@@ -110,6 +112,7 @@ import { useCollectionFilter } from './collectionList/composables/useCollectionF
 import { useCollectionProgress } from './collectionList/composables/useCollectionProgress'
 
 const router = useRouter()
+const route = useRoute()
 const { xs } = useDisplay()
 const { setStudyViewCollectionIds } = useStudyViewCollection()
 const { confirmDelete } = useDeleteDialog()
@@ -219,13 +222,23 @@ const goToStudy = (id: string) => {
   router.push({ name: 'study', params: { id } })
 }
 
+// Coming back from a collection: its row is expanded into view.
+// A breadcrumb's category link also picks that category's chip.
+const focusId = ref<string | null>(null)
+
 const ready = ref(false)
 onMounted(async () => {
   try {
     await loadCategories()
+    const category = route.query.category
+    if (typeof category === 'string' && categories.value.some(c => c.id === category)) {
+      selectedFilter.value = category
+      router.replace({ name: 'collections' })
+    }
     validateFilter()
     await loadCollections()
     await loadProgress()
+    focusId.value = getLastCollection()
   } finally {
     ready.value = true
   }

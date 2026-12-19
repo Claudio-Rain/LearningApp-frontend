@@ -336,6 +336,8 @@ const props = defineProps<{
   addCollectionAt: (title: string, targetId: string, position: 'inside' | 'after') => Promise<unknown>
   /** Leave each row's category out: the filter is already one category. */
   hideCategory?: boolean
+  /** The collection one came back from: expanded into view. */
+  focusId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -580,6 +582,17 @@ const onRowKey = (key: string, list: CollectionRow[], at: number): boolean => {
     default: return false
   }
 }
+
+// Back from a collection: open its parents and bring its row to the middle,
+// with no highlight (the user found a preselected row odd, 2026-12-18).
+watch(() => props.focusId, id => {
+  if (!id || !props.collections.some(c => c.id === id)) return
+  const parents = parentsOf(props.allCollections)
+  const next = new Set(collapsed.value)
+  for (let p = parents.get(id); p; p = parents.get(p)) next.delete(p)
+  collapsed.value = next
+  nextTick(() => document.querySelector(`.collections-table tr[data-id="${id}"]`)?.scrollIntoView({ block: 'center' }))
+}, { immediate: true })
 
 const onTableKeydown = (e: KeyboardEvent) => {
   if (isOverlayOpen() || isTypingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return

@@ -2,7 +2,16 @@
   <!-- The collection's name, then its few actions: Study leads, a + adds an
        item, and the rarer ones (download audio, start over) wait in the ⋯ menu so
        nothing destructive sits in plain sight. -->
-  <div class="panel-header">
+  <!-- Where this collection sits (category › chapter), each step a link back. -->
+  <nav v-if="crumbs?.length && !compact" class="crumbs" aria-label="Breadcrumb">
+    <template v-for="(crumb, i) in crumbs" :key="i">
+      <router-link :to="crumb.to" class="crumb" dir="auto">{{ crumb.title }}</router-link>
+      <v-icon icon="mdi-chevron-right" size="14" class="crumb-sep" />
+    </template>
+  </nav>
+  <div class="panel-header" :class="{ 'panel-header--under-crumbs': crumbs?.length && !compact }">
+    <!-- On a phone just one way back, no path. -->
+    <v-btn v-if="compact" icon="mdi-arrow-left" variant="text" size="small" title="Back" class="back-btn" @click="emit('back')" />
     <h2 class="panel-title" dir="auto" :title="title">{{ title }}</h2>
     <div class="header-actions">
       <button type="button" class="study-btn" @click="emit('study')">
@@ -47,8 +56,14 @@
 </template>
 
 <script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router'
+
 defineProps<{
   title?: string
+  /** The path above this collection, outermost first. */
+  crumbs?: { title: string; to: RouteLocationRaw }[]
+  /** Phone: a back arrow instead of the breadcrumb. */
+  compact?: boolean
   isClearing: boolean
   clearProgress: string
   canClear: boolean
@@ -56,6 +71,7 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
+  back: []
   add: []
   study: []
   'download-audio': []
@@ -64,6 +80,49 @@ const emit = defineEmits<{
 </script>
 
 <style scoped>
+.crumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 12px 12px 0 16px;
+  font-size: 0.8rem;
+  min-width: 0;
+}
+
+.crumb {
+  color: rgba(var(--v-theme-on-surface), 0.7);
+  text-decoration: none;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: 6px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.crumb:hover,
+.crumb:focus-visible {
+  color: rgb(var(--v-theme-on-surface));
+  background: rgba(var(--v-theme-on-surface), 0.07);
+}
+
+.crumb-sep {
+  color: rgba(var(--v-theme-on-surface), 0.4);
+  margin-right: 4px;
+}
+
+.back-btn {
+  margin-left: -8px;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+
+.panel-header--under-crumbs {
+  padding-top: 2px;
+}
+
 .panel-header {
   display: flex;
   align-items: center;
