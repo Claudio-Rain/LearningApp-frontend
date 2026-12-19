@@ -5,7 +5,8 @@
        player (audioPlayer.ts), so it also shows when the collection's Listen
        reaches this card, and starting it stops anything else playing. -->
   <node-view-wrapper class="aclip-row" contenteditable="false">
-    <span class="aclip" :class="{ 'aclip--on': mine }">
+    <!-- Clicks on the pill stay here: a flashcard flips on any click. -->
+    <span class="aclip" :class="{ 'aclip--on': mine }" @click.stop>
       <button type="button" class="aclip__btn" :title="mine && player.playing ? 'Pause' : 'Listen'" @click="playClip(src)">
         <v-icon :icon="mine && player.playing ? 'mdi-pause' : 'mdi-volume-high'" size="16" />
         <span class="aclip__time">{{ fmt(mine ? player.current : clipSeconds(src)) }}</span>
