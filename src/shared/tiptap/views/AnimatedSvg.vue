@@ -55,25 +55,38 @@ const seconds = (dur: string | null) => {
   return m ? Number(m[1]) / (m[2] === 'ms' ? 1000 : 1) : 0
 }
 
+/** When an animation (or <set>) is over: its "begin" offset + dur × repeatCount. */
+const endOf = (el: Element) => {
+  const repeat = el.getAttribute('repeatCount')
+  const times = repeat && repeat !== 'indefinite' ? Number(repeat) || 1 : 1
+  return seconds(el.getAttribute('begin')) + seconds(el.getAttribute('dur')) * times
+}
+
 /**
  * The SVG made safe to put in the page (cards are user content: no scripts,
- * no event handlers, no outside links), with every animation set to loop so
- * the bar decides when it stops. Also returns the longest animation, which is
- * one full cycle of the picture.
+ * no event handlers, no outside links), and how long one cycle of it lasts.
+ * Two kinds of picture:
+ * - Loops (every animation starts at 0): each one is set to loop on its own
+ *   and the cycle is the longest one, as before.
+ * - Timelines (steps that start later, with begin="1.2s" or <set>): the
+ *   cycle runs until the last step ends, and the whole picture starts over
+ *   from 0 (timeline: true), so steps play in order and stay where they end.
  */
-function parse(src: string): { markup: string; cycle: number } {
+function parse(src: string): { markup: string; cycle: number; timeline: boolean } {
   const doc = new DOMParser().parseFromString(decodeSvgDataUri(src), 'image/svg+xml')
   const svg = doc.documentElement
-  if (svg.nodeName !== 'svg') return { markup: '', cycle: 0 }
+  if (svg.nodeName !== 'svg') return { markup: '', cycle: 0, timeline: false }
   doc.querySelectorAll('script, foreignObject, iframe, object, embed').forEach(el => el.remove())
-  let cycle = 0
+  const steps = [...doc.querySelectorAll('*')].filter(el => /^(animate|set$)/i.test(el.nodeName))
+  const timeline = steps.some(el => el.nodeName.toLowerCase() === 'set' || seconds(el.getAttribute('begin')) > 0)
+  let cycle = timeline ? Math.max(0, ...steps.map(endOf)) : 0
   doc.querySelectorAll('*').forEach(el => {
     for (const attr of [...el.attributes]) {
       const name = attr.name.toLowerCase()
       if (name.startsWith('on')) el.removeAttribute(attr.name)
       else if ((name === 'href' || name === 'xlink:href') && !attr.value.startsWith('#')) el.removeAttribute(attr.name)
     }
-    if (/^animate/i.test(el.nodeName)) {
+    if (!timeline && /^animate/i.test(el.nodeName)) {
       cycle = Math.max(cycle, seconds(el.getAttribute('dur')))
       el.setAttribute('repeatCount', 'indefinite')
       el.removeAttribute('fill')
@@ -83,12 +96,15 @@ function parse(src: string): { markup: string; cycle: number } {
   svg.removeAttribute('width')
   svg.removeAttribute('height')
   svg.setAttribute('width', '100%')
-  return { markup: new XMLSerializer().serializeToString(svg), cycle }
+  return { markup: new XMLSerializer().serializeToString(svg), cycle, timeline }
 }
 
 const parsed = computed(() => parse(props.src))
 const markup = computed(() => parsed.value.markup)
 const cycle = computed(() => parsed.value.cycle)
+const timeline = computed(() => parsed.value.timeline)
+/** Cycles a timeline picture has finished since it last started. */
+let loops = 0
 
 const stage = ref<HTMLElement | null>(null)
 const playing = ref(true)
@@ -97,10 +113,32 @@ const position = ref(0)
 const svgEl = () => stage.value?.querySelector('svg') as SVGSVGElement | null
 
 let frame = 0
+/** One frame of a timeline picture; false once it has stopped on its own. */
+function tickTimeline(svg: SVGSVGElement, t: number): boolean {
+  if (t < cycle.value) {
+    position.value = t
+    return true
+  }
+  loops++
+  if (autoplaying && loops >= AUTOPLAY_CYCLES) {
+    autoplaying = false
+    pauseAt(cycle.value)
+    return false
+  }
+  svg.setCurrentTime(0) // the whole picture starts over
+  position.value = 0
+  return true
+}
+
 function tick() {
   const svg = svgEl()
   if (svg && playing.value && cycle.value) {
     const t = svg.getCurrentTime()
+    if (timeline.value) {
+      if (!tickTimeline(svg, t)) return
+      frame = requestAnimationFrame(tick)
+      return
+    }
     if (t >= AUTOPLAY_CYCLES * cycle.value && autoplaying) {
       // Done on its own: rest on the last frame of the last cycle.
       autoplaying = false
@@ -129,6 +167,7 @@ function play() {
   if (!svg) return
   // From the last frame, a new play starts the motion over.
   if (position.value >= cycle.value - 0.01) svg.setCurrentTime(0)
+  loops = 0
   svg.unpauseAnimations()
   playing.value = true
   cancelAnimationFrame(frame)
@@ -137,7 +176,7 @@ function play() {
 
 function toggle() {
   autoplaying = false
-  if (playing.value) pauseAt((svgEl()?.getCurrentTime() ?? 0) % cycle.value)
+  if (playing.value) pauseAt(Math.min((svgEl()?.getCurrentTime() ?? 0) % (timeline.value ? Infinity : cycle.value), cycle.value))
   else play()
 }
 
@@ -155,6 +194,7 @@ function scrub(t: number) {
 
 function start() {
   autoplaying = true
+  loops = 0
   playing.value = true
   svgEl()?.setCurrentTime(0)
   svgEl()?.unpauseAnimations()
