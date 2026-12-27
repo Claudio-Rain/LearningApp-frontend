@@ -3,7 +3,7 @@
     <div class="header-center">
       <div class="study-subtitle">
         <div class="counter-nav">
-          <button class="counter-nav-btn" :disabled="currentIndex === 0" title="Previous card" @click="emit('prev')">&#8249;</button>
+          <button class="counter-nav-btn" :disabled="total < 2" title="Previous card" @click="emit('prev')">&#8249;</button>
           <input
             v-model="jumpInput"
             type="number"

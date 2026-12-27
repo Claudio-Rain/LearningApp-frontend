@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CardProgress, LearningItem } from '@/database/types'
-import { buildStudyQueue, isNewProgress, mergeCollectionItems, resumeOrder, summarizeProgress } from '@/views/study/queue'
+import { buildStudyQueue, isNewProgress, mergeCollectionItems, nextRound, resumeOrder, summarizeProgress } from '@/views/study/queue'
 
 const item = (id: string, title = id): LearningItem => ({
   id,
@@ -25,6 +25,26 @@ describe('isNewProgress', () => {
     expect(isNewProgress(undefined)).toBe(true)
     expect(isNewProgress(progress('a', 0.5, 0))).toBe(true)
     expect(isNewProgress(progress('a', 0.5, 1))).toBe(false)
+  })
+})
+
+describe('nextRound', () => {
+  const queue = buildStudyQueue([item('a'), item('b'), item('c')], new Map())
+
+  it('re-sorts by the new ratings and carries the new progress', () => {
+    const round = nextRound(queue, mapOf(progress('a', 0.9, 1), progress('b', 0.1, 1), progress('c', 0.5, 1)), 'c')
+    expect(round.map(i => i.id)).toEqual(['b', 'c', 'a'])
+    expect(round[0]?.progress?.strength_score).toBe(0.1)
+  })
+
+  it('does not open with the card just seen', () => {
+    const round = nextRound(queue, mapOf(progress('a', 0.9, 1), progress('b', 0.5, 1), progress('c', 0, 1)), 'c')
+    expect(round.map(i => i.id)).toEqual(['b', 'c', 'a'])
+  })
+
+  it('copes with one card or none', () => {
+    expect(nextRound([], new Map())).toEqual([])
+    expect(nextRound(queue.slice(0, 1), new Map(), 'a').map(i => i.id)).toEqual(['a'])
   })
 })
 

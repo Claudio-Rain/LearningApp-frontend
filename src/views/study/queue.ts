@@ -47,6 +47,21 @@ export const buildStudyQueue = (
     .sort(compareStudyItems)
 
 /**
+ * The queue for another round after its last card: back in study order with the
+ * ratings just given. The card just seen never opens the new round, so going
+ * past the end always shows a different card.
+ */
+export const nextRound = (
+  queue: StudyItem[],
+  progressMap: Map<string, CardProgress>,
+  lastSeenId?: string
+): StudyItem[] => {
+  const [first, second, ...rest] = buildStudyQueue(queue, progressMap)
+  if (!first || !second) return first ? [first] : []
+  return first.id === lastSeenId ? [second, first, ...rest] : [first, second, ...rest]
+}
+
+/**
  * Put a freshly built queue back in the order a saved session had, so a reload
  * lands on the same card with the same cards after it. Cards that are gone are
  * skipped; cards the saved order didn't know keep their study order at the end.

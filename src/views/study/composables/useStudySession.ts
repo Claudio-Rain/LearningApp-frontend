@@ -15,7 +15,7 @@ import {
 import type { Collection, LearningItem, CardProgress } from '@/database/types'
 import { useExcludedItems } from '@/shared/composables/useExcludedItems'
 import { withSubCollections } from '@/utils/subCollections'
-import { buildStudyQueue, isNewProgress, mergeCollectionItems, resumeOrder, summarizeProgress } from '../queue'
+import { buildStudyQueue, isNewProgress, mergeCollectionItems, nextRound, resumeOrder, summarizeProgress } from '../queue'
 import type { StudyItem } from '../types'
 
 const SESSION_KEY = 'studySession'
@@ -35,7 +35,7 @@ interface SavedSession {
  * collections, the current card, navigation, ratings, and removing cards.
  *
  * Timer restarts are left to the caller — the session only reports when the
- * queue ran out (advance() returns false) or emptied (removeItem() returns true).
+ * queue has no other card to go to (advance() returns false) or emptied (removeItem() returns true).
  */
 export function useStudySession(collectionIds: Ref<string[]>) {
   const router = useRouter()
@@ -49,6 +49,8 @@ export function useStudySession(collectionIds: Ref<string[]>) {
   const studyQueue = ref<StudyItem[]>([])
   const currentIndex = ref(0)
   const isFlipped = ref(false)
+  // Progress of the cards rated since the queue was last put in order.
+  const ratedThisRound = new Map<string, CardProgress>()
   // Attempts recorded today across every card (loaded from the logs, then
   // bumped locally on each rating so it stays live without re-reading the store).
   const attemptsToday = ref(0)
@@ -127,6 +129,7 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     attemptsToday.value = allLogs.filter(log => isToday(parseISO(log.created_at))).length
 
     studyQueue.value = buildStudyQueue(learningItems.value, progressMap)
+    ratedThisRound.clear()
     if (resume) resumeSaved()
   }
 
@@ -175,14 +178,30 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     isFlipped.value = false
   }
 
+  /** Step to the previous card; from the first one, around to the last. */
   const prev = () => {
-    if (currentIndex.value > 0) goTo(currentIndex.value - 1)
+    const count = studyQueue.value.length
+    if (count > 1) goTo((currentIndex.value - 1 + count) % count)
   }
 
-  /** Step to the next card. Returns false at the end of the queue. */
+  /**
+   * Step to the next card; from the last one, around to the first. If cards
+   * were rated, the new round is re-sorted by those ratings, in memory so it's
+   * instant. Returns false when there is no other card to go to.
+   */
   const advance = (): boolean => {
-    if (currentIndex.value >= studyQueue.value.length - 1) return false
-    goTo(currentIndex.value + 1)
+    const count = studyQueue.value.length
+    if (count < 2) return false
+    if (currentIndex.value < count - 1) {
+      goTo(currentIndex.value + 1)
+      return true
+    }
+    if (ratedThisRound.size) {
+      const progress = new Map([...cardProgressMap.value, ...ratedThisRound])
+      studyQueue.value = nextRound(studyQueue.value, progress, currentItem.value?.id)
+      ratedThisRound.clear()
+    }
+    goTo(0)
     return true
   }
 
@@ -211,6 +230,7 @@ export function useStudySession(collectionIds: Ref<string[]>) {
         weighted_attempts: progress.weighted_attempts + easeScore
       }
       cardProgressMap.value.set(itemId, updated)
+      ratedThisRound.set(itemId, updated)
       updateCardProgress(updated).then(() => syncCardProgress()).catch(() => {})
     } else {
       const created = {
@@ -220,6 +240,7 @@ export function useStudySession(collectionIds: Ref<string[]>) {
         total_attempts: 1,
         weighted_attempts: easeScore
       }
+      ratedThisRound.set(itemId, created)
       createCardProgress(created).then(result => {
         cardProgressMap.value.set(itemId, { ...created, id: result as string, syncStatus: 'pending' })
         return syncCardProgress()
