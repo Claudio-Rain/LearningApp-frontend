@@ -5,7 +5,7 @@
         v-model:present-pace="presentation.pace.value"
         :current-index="currentIndex"
         :total="studyQueue.length"
-        :strength="strengthTier(currentStrengthScore)"
+        :strength="currentTier"
         :editing="editing"
         :has-item="!!currentItem"
         :chat-open="chatOpen"
@@ -39,6 +39,8 @@
         :studied-count="summary.revisedCount"
         :queue-count="summary.newCount + summary.revisedCount"
         :tier-counts="summary.tierCounts"
+        :focused-tiers="focusedTiers"
+        @focus="focusOn"
       />
     </div>
 
@@ -111,7 +113,6 @@ import LearningItemPanel from '@/shared/components/editor/LearningItemPanel.vue'
 import { syncAll, removeLearningItem } from '@/database'
 import { useSyncChanges } from '@/shared/composables/useSyncChanges'
 import type { LearningItem } from '@/database/types'
-import { strengthTier } from '@/utils/strength'
 import { useExcludedItems } from '@/shared/composables/useExcludedItems'
 import { useStudyViewCollection } from '@/shared/composables/useStudyViewCollection'
 import { useStudyTimer } from '@/shared/composables/useStudyTimer'
@@ -155,11 +156,13 @@ watch(session.collections, found => {
 const {
   learningItems,
   studyQueue,
+  focusedTiers,
+  focusOn,
   currentIndex,
   currentItem,
   isFlipped,
   attemptsToday,
-  currentStrengthScore,
+  currentTier,
   currentAttempts,
   summary,
   goTo,
@@ -290,7 +293,8 @@ const rate = (ease: number) => {
   next()
 }
 
-watch(currentIndex, startCardTimer)
+// By card, not position: focusing on some tiers can put another card at the same number.
+watch(() => currentItem.value?.id, startCardTimer)
 
 // Freeze the timer while adding a question, editing the card, chatting, or
 // coding, and resume where it left off. Otherwise it could advance to the next

@@ -37,6 +37,10 @@ export const compareStudyItems = (a: StudyItem, b: StudyItem): number => {
   return a.title.localeCompare(b.title)
 }
 
+/** The tier a card's progress puts it in; never-rated cards are 'new'. */
+export const progressTier = (progress?: CardProgress | null): StrengthTier =>
+  strengthTier(isNewProgress(progress) ? null : progress!.strength_score)
+
 /** Attach each item's progress and sort the result into study order. */
 export const buildStudyQueue = (
   items: LearningItem[],
@@ -49,16 +53,19 @@ export const buildStudyQueue = (
 /**
  * The queue for another round after its last card: back in study order with the
  * ratings just given. The card just seen never opens the new round, so going
- * past the end always shows a different card.
+ * past the end always shows a different card. While the session is focused on
+ * some cards, `inFocus` says which: the rule then applies among those.
  */
 export const nextRound = (
   queue: StudyItem[],
   progressMap: Map<string, CardProgress>,
-  lastSeenId?: string
+  lastSeenId?: string,
+  inFocus: (item: StudyItem) => boolean = () => true
 ): StudyItem[] => {
-  const [first, second, ...rest] = buildStudyQueue(queue, progressMap)
-  if (!first || !second) return first ? [first] : []
-  return first.id === lastSeenId ? [second, first, ...rest] : [first, second, ...rest]
+  const sorted = buildStudyQueue(queue, progressMap)
+  const [first, second] = sorted.filter(inFocus)
+  if (!first || !second || first.id !== lastSeenId) return sorted
+  return sorted.flatMap(item => (item === first ? [] : item === second ? [second, first] : [item]))
 }
 
 /**
@@ -115,10 +122,9 @@ export const summarizeProgress = (
   let totalRevisions = 0
   for (const item of items) {
     const progress = progressMap.get(item.id!)
-    const isNew = isNewProgress(progress)
-    if (isNew) newCount++
+    if (isNewProgress(progress)) newCount++
     totalRevisions += progress?.total_attempts ?? 0
-    tierCounts[strengthTier(isNew ? null : progress!.strength_score)]++
+    tierCounts[progressTier(progress)]++
   }
   return { newCount, revisedCount: items.length - newCount, totalRevisions, tierCounts }
 }

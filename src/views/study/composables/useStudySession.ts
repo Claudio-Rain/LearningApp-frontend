@@ -15,7 +15,8 @@ import {
 import type { Collection, LearningItem, CardProgress } from '@/database/types'
 import { useExcludedItems } from '@/shared/composables/useExcludedItems'
 import { withSubCollections } from '@/utils/subCollections'
-import { buildStudyQueue, isNewProgress, mergeCollectionItems, nextRound, resumeOrder, summarizeProgress } from '../queue'
+import { buildStudyQueue, mergeCollectionItems, nextRound, progressTier, resumeOrder, summarizeProgress } from '../queue'
+import type { StrengthTier } from '@/utils/strength'
 import type { StudyItem } from '../types'
 
 const SESSION_KEY = 'studySession'
@@ -27,6 +28,8 @@ interface SavedSession {
   deck: string
   order: string[]
   current: string
+  /** The strength tiers the session was focused on, if any. */
+  focus?: StrengthTier[] | null
   savedAt: number
 }
 
@@ -46,7 +49,16 @@ export function useStudySession(collectionIds: Ref<string[]>) {
   const studiedIds = ref<Set<string>>(new Set())
   const learningItems = ref<LearningItem[]>([])
   const cardProgressMap = ref<Map<string, CardProgress>>(new Map())
-  const studyQueue = ref<StudyItem[]>([])
+  // Every card of the session, in order. What you move through is studyQueue:
+  // all of it, or just the cards of the tiers you focused on.
+  const fullQueue = ref<StudyItem[]>([])
+  const focusedTiers = ref<StrengthTier[] | null>(null)
+  // The focused cards, picked when the focus is set and again on each round.
+  // Fixed in between, so rating a card out of its tier doesn't shift the queue.
+  const focusedIds = ref<Set<string>>(new Set())
+  const studyQueue = computed<StudyItem[]>(() =>
+    focusedTiers.value ? fullQueue.value.filter(i => focusedIds.value.has(i.id!)) : fullQueue.value
+  )
   const currentIndex = ref(0)
   const isFlipped = ref(false)
   // Progress of the cards rated since the queue was last put in order.
@@ -57,16 +69,39 @@ export function useStudySession(collectionIds: Ref<string[]>) {
 
   const currentItem = computed<StudyItem | undefined>(() => studyQueue.value[currentIndex.value])
 
-  // Badges read the queue snapshot (progress as of when the session loaded);
-  // the counters below read the live map so they move the moment a rating lands.
-  const isCurrentNew = computed(() => !!currentItem.value && isNewProgress(currentItem.value.progress))
-  const currentStrengthScore = computed(() => currentItem.value?.progress?.strength_score)
+  // The badge and counters read the live map, not the queue's snapshot, so a
+  // card you go back to shows the rating you just gave it.
+  const currentTier = computed(() => progressTier(cardProgressMap.value.get(currentItem.value?.id ?? '')))
   const currentAttempts = computed(() => {
     const id = currentItem.value?.id
     return id ? cardProgressMap.value.get(id)?.total_attempts ?? 0 : 0
   })
   const summary = computed(() => summarizeProgress(learningItems.value, cardProgressMap.value))
 
+  /** Focus on the cards now in `tiers`; false (and no focus) when there are none. */
+  const pickFocus = (tiers: StrengthTier[] | null): boolean => {
+    const ids = tiers
+      ? fullQueue.value.flatMap(({ id }) => {
+          const progress = ratedThisRound.get(id!) ?? cardProgressMap.value.get(id!)
+          return id && tiers.includes(progressTier(progress)) ? [id] : []
+        })
+      : []
+    focusedIds.value = new Set(ids)
+    focusedTiers.value = ids.length ? tiers : null
+    return ids.length > 0
+  }
+
+  /**
+   * Study only the cards in these strength tiers, or every card again with
+   * null. The card on screen stays when it's among them.
+   */
+  const focusOn = (tiers: StrengthTier[] | null) => {
+    const current = currentItem.value?.id
+    pickFocus(tiers)
+    const index = studyQueue.value.findIndex(i => i.id === current)
+    currentIndex.value = Math.max(0, index)
+    if (index === -1) isFlipped.value = false
+  }
 
   // The session's order and current card, kept so a reload (or reopening the
   // app) comes back to the same card with the same ones after it. Rebuilding
@@ -78,22 +113,24 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     if (!current) return
     const saved: SavedSession = {
       deck: deckKey(),
-      order: studyQueue.value.flatMap(i => (i.id ? [i.id] : [])),
+      order: fullQueue.value.flatMap(i => (i.id ? [i.id] : [])),
       current,
+      focus: focusedTiers.value,
       savedAt: Date.now()
     }
     localStorage.setItem(SESSION_KEY, JSON.stringify(saved))
   }
-  watch(() => [currentIndex.value, studyQueue.value.length], saveSession)
+  watch(() => [currentItem.value?.id, fullQueue.value.length, focusedTiers.value], saveSession)
 
   const resumeSaved = () => {
     try {
       const saved = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as SavedSession | null
       if (!saved || saved.deck !== deckKey() || Date.now() - saved.savedAt > SESSION_TTL_MS) return
-      const resumed = resumeOrder(studyQueue.value, saved.order, saved.current)
+      const resumed = resumeOrder(fullQueue.value, saved.order, saved.current)
       if (!resumed) return
-      studyQueue.value = resumed.queue
+      fullQueue.value = resumed.queue
       currentIndex.value = resumed.index
+      if (saved.focus) focusOn(saved.focus)
       isFlipped.value = false
     } catch {
       // a broken entry just means starting fresh
@@ -128,8 +165,10 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     const allLogs = await getAllAttemptLogs()
     attemptsToday.value = allLogs.filter(log => isToday(parseISO(log.created_at))).length
 
-    studyQueue.value = buildStudyQueue(learningItems.value, progressMap)
+    fullQueue.value = buildStudyQueue(learningItems.value, progressMap)
     ratedThisRound.clear()
+    // A restart keeps the focus; a deck being opened starts whole, or as saved.
+    pickFocus(resume ? null : focusedTiers.value)
     if (resume) resumeSaved()
   }
 
@@ -152,13 +191,13 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     }
 
     const byId = new Map(fresh.map(item => [item.id, item]))
-    for (const queued of studyQueue.value) {
+    for (const queued of fullQueue.value) {
       const item = queued.id ? byId.get(queued.id) : undefined
       if (item) Object.assign(queued, item)
     }
-    const queuedIds = new Set(studyQueue.value.map(i => i.id))
+    const queuedIds = new Set(fullQueue.value.map(i => i.id))
     const added = fresh.filter(item => !queuedIds.has(item.id))
-    if (added.length) studyQueue.value.push(...buildStudyQueue(added, progressMap))
+    if (added.length) fullQueue.value.push(...buildStudyQueue(added, progressMap))
 
     learningItems.value = fresh
     cardProgressMap.value = progressMap
@@ -187,22 +226,27 @@ export function useStudySession(collectionIds: Ref<string[]>) {
   /**
    * Step to the next card; from the last one, around to the first. If cards
    * were rated, the new round is re-sorted by those ratings, in memory so it's
-   * instant. Returns false when there is no other card to go to.
+   * instant. A focus is picked again too: cards that left its tiers drop out,
+   * and once none are left the session goes back to every card. Returns false
+   * when there is no other card to go to.
    */
   const advance = (): boolean => {
     const count = studyQueue.value.length
-    if (count < 2) return false
+    if (count < 2 && !focusedTiers.value) return false
     if (currentIndex.value < count - 1) {
       goTo(currentIndex.value + 1)
       return true
     }
+    const lastSeenId = currentItem.value?.id
+    if (focusedTiers.value) pickFocus(focusedTiers.value)
     if (ratedThisRound.size) {
       const progress = new Map([...cardProgressMap.value, ...ratedThisRound])
-      studyQueue.value = nextRound(studyQueue.value, progress, currentItem.value?.id)
+      fullQueue.value = nextRound(fullQueue.value, progress, lastSeenId, i => !focusedTiers.value || focusedIds.value.has(i.id!))
       ratedThisRound.clear()
     }
-    goTo(0)
-    return true
+    currentIndex.value = 0
+    isFlipped.value = false
+    return currentItem.value?.id !== lastSeenId
   }
 
   /** Persist a rating of the current card; the local DB write syncs in the background. */
@@ -255,11 +299,13 @@ export function useStudySession(collectionIds: Ref<string[]>) {
   const removeItem = (id: string): boolean => {
     const index = studyQueue.value.findIndex(i => i.id === id)
     if (index !== -1) {
-      studyQueue.value.splice(index, 1)
+      fullQueue.value = fullQueue.value.filter(i => i.id !== id)
       // Removing a card before the current one shifts the current one down.
       if (index < currentIndex.value) currentIndex.value--
     }
     learningItems.value = learningItems.value.filter(i => i.id !== id)
+    // That was the last focused card: carry on with the rest.
+    if (focusedTiers.value && !studyQueue.value.length) pickFocus(null)
     if (currentIndex.value >= studyQueue.value.length) {
       currentIndex.value = Math.max(0, studyQueue.value.length - 1)
     }
@@ -270,12 +316,14 @@ export function useStudySession(collectionIds: Ref<string[]>) {
   /** Add freshly created cards to this session, at the end of the queue. */
   const appendItems = (items: StudyItem[]) => {
     learningItems.value.push(...items)
-    studyQueue.value.push(...items)
+    fullQueue.value.push(...items)
+    // Cards you just made come up this round, focused or not.
+    if (focusedTiers.value) focusedIds.value = new Set([...focusedIds.value, ...items.map(i => i.id!)])
   }
 
   /** Apply a change to a card wherever this session holds a copy of it. */
   const patchItem = (id: string, patch: Partial<LearningItem>) => {
-    const queued = studyQueue.value.find(i => i.id === id)
+    const queued = fullQueue.value.find(i => i.id === id)
     if (queued) Object.assign(queued, patch)
     const loaded = learningItems.value.find(i => i.id === id)
     if (loaded) Object.assign(loaded, patch)
@@ -286,12 +334,13 @@ export function useStudySession(collectionIds: Ref<string[]>) {
     studiedIds,
     learningItems,
     studyQueue,
+    focusedTiers,
+    focusOn,
     currentIndex,
     currentItem,
     isFlipped,
     attemptsToday,
-    isCurrentNew,
-    currentStrengthScore,
+    currentTier,
     currentAttempts,
     summary,
     loadData,
