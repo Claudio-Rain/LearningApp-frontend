@@ -249,7 +249,7 @@ onMounted(async () => {
 
 // Whatever a background sync brings (study on another device, new or renamed
 // collections, the assistant's edits) shows up without a reload.
-useSyncChanges(['categories', 'collections', 'learningItems', 'cardProgress'], async () => {
+useSyncChanges(['categories', 'collections', 'learningItems', 'cardProgress', 'excludedItems'], async () => {
   await loadCategories()
   validateFilter()
   await loadCollections()

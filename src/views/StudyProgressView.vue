@@ -307,7 +307,7 @@ watch(() => theme.global.name.value, () => {
 })
 
 // Study on another device shows up as the background sync brings it in.
-useSyncChanges(['cardProgress', 'attemptLogs', 'learningItems', 'collections'], () => void loadData())
+useSyncChanges(['cardProgress', 'attemptLogs', 'learningItems', 'collections', 'excludedItems'], () => void loadData())
 
 const goBack = () => {
   router.push({ name: 'collections' })

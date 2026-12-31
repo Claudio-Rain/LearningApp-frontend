@@ -152,3 +152,13 @@ describe('going around the study queue', () => {
     expect(s.currentIndex.value).toBe(0)
   })
 })
+
+describe('rating a new card', () => {
+  it('counts a second rating given right after the first', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
+    const s = await load('n')
+    s.recordAttempt(0.15)
+    s.recordAttempt(0.15)
+    expect(s.currentAttempts.value).toBe(2)
+  })
+})

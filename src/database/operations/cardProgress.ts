@@ -13,7 +13,9 @@ export async function updateCardProgress(progress: CardProgress) {
   await local.updateCardProgress({ ...progress, syncStatus: 'pending' })
   if (navigator.onLine) {
     await remote.setCardProgress(progress)
-    await local.updateCardProgress({ ...progress, syncStatus: 'synced' })
+    // Only if it's still this version: a rating given while this one was on
+    // its way up was being overwritten by it.
+    await local.markRowsSynced({ cardProgress: [progress] })
   }
 }
 

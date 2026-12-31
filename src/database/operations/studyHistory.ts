@@ -19,7 +19,7 @@ export async function clearStudyHistoryForItems(
   const allLogs = await local.getAllAttemptLogs()
   const logs = allLogs.filter(log => log.id && idSet.has(log.learning_item_id))
 
-  const allProgress = await local.getAllCardProgress()
+  const allProgress = await local.getCardProgressRows()
   const progressRecords = allProgress.filter(p => p.id && idSet.has(p.learning_item_id))
 
   const total = logs.length + progressRecords.length

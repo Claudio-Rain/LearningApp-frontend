@@ -29,7 +29,9 @@ export function renderCompositionChart(
   el: HTMLElement,
   { items, logs }: ProgressChartData
 ): void {
-  const snapshots = cardsOverTime(items, logs)
+  // Only the cards counted today: logs also hold excluded cards' revisions.
+  const shown = new Set(items.map(i => i.id))
+  const snapshots = cardsOverTime(items, logs.filter(l => shown.has(l.learning_item_id)))
   // Nothing to draw: drop the chart, or it keeps the previous selection's data.
   if (!snapshots.length) return registry.destroy('composition')
   snapshotsByX = new Map(snapshots.map(s => [dayToUtc(s.day), s]))

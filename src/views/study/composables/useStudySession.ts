@@ -285,10 +285,9 @@ export function useStudySession(collectionIds: Ref<string[]>) {
         weighted_attempts: easeScore
       }
       ratedThisRound.set(itemId, created)
-      createCardProgress(created).then(result => {
-        cardProgressMap.value.set(itemId, { ...created, id: result as string, syncStatus: 'pending' })
-        return syncCardProgress()
-      }).catch(console.error)
+      // Known here at once, so a second rating right after updates this row.
+      cardProgressMap.value.set(itemId, { ...created, id: itemId, syncStatus: 'pending' })
+      createCardProgress(created).then(() => syncCardProgress()).catch(console.error)
     }
   }
 

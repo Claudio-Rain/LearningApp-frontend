@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import {
   getAllAttemptLogs,
   getAllCardProgress,
+  getAllExcludedItems,
   getCategories,
   getCollections,
   getAllLearningItems
@@ -22,6 +23,7 @@ export function useProgressData() {
   const allAttemptLogs = ref<AttemptLog[]>([])
   const allCardProgress = ref<CardProgress[]>([])
   const allLearningItems = ref<LearningItem[]>([])
+  const excludedIds = ref(new Set<string>())
   const collections = ref<Collection[]>([])
   const categories = ref<Category[]>([])
   const selectedCollectionIds = ref<string[]>([])
@@ -47,10 +49,14 @@ export function useProgressData() {
     )
   })
 
+  // Cards excluded from study don't count towards how much is known, like in the
+  // collections list. Their past revisions stay: that study did happen.
+  const counts = (id: string) => filteredItemIds.value.has(id) && !excludedIds.value.has(id)
+
   const chartData = computed<ProgressChartData>(() => ({
     logs: allAttemptLogs.value.filter(l => filteredItemIds.value.has(l.learning_item_id)),
-    progress: allCardProgress.value.filter(p => filteredItemIds.value.has(p.learning_item_id)),
-    items: allLearningItems.value.filter(i => filteredItemIds.value.has(i.id!))
+    progress: allCardProgress.value.filter(p => counts(p.learning_item_id)),
+    items: allLearningItems.value.filter(i => counts(i.id!))
   }))
 
   const selectedCollections = computed(() =>
@@ -82,6 +88,7 @@ export function useProgressData() {
   const loadData = async () => {
     allAttemptLogs.value = await getAllAttemptLogs()
     allCardProgress.value = await getAllCardProgress()
+    excludedIds.value = new Set((await getAllExcludedItems()).map(e => e.learningItemId))
     collections.value = await getCollections()
     categories.value = await getCategories()
 
